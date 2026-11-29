@@ -136,6 +136,7 @@ class WebRoutes:
             "bill_knowledge": hasattr(self.api.config, "bill_profile"),
             "mail": getattr(self.api, "mail_available", False),
             "synthetic_governance": hasattr(self.api.config, "governance_profile"),
+            "production": hasattr(self.api.config, "production_profile"),
             "code": "",
         }
         response_cookie = None

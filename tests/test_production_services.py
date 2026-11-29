@@ -298,3 +298,25 @@ def test_the_production_worker_claims_conversations(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(control, "probe", probe)
     asyncio.run(asyncio.wait_for(control.session(), 5))
     assert claims == [{"confirm_production": True, "timeout_seconds": 10}]
+
+
+@pytest.mark.parametrize("production_routes", [True, False])
+def test_production_pages_drop_the_demo_labels(production_routes: bool) -> None:
+    from starlette.requests import Request
+
+    from markos_runtime.web.routes import WebRoutes
+
+    routes = (
+        bill_routes()
+        if production_routes
+        else SyntheticGovernanceApiConfig.model_validate(
+            {**ROUTES, "api_origin": "https://127.0.0.1:18443"}
+        )
+    )
+    flag = {"confirm_production" if production_routes else "confirm_synthetic": True}
+    api = SyntheticApi(routes, object(), FixtureIssuer(), KEY, **flag)  # type: ignore[arg-type]
+    scope = {"type": "http", "method": "GET", "path": "/app/sign-in", "query_string": b""}
+    page = asyncio.run(WebRoutes(api).handle(Request({**scope, "headers": []}), b"")).body
+    demo = (b"Demo workspace", b"demo workspace", b"Demo only", b"bill-text preview")
+    assert any(text in page for text in demo) != production_routes
+    assert (b"Sign in to MarkOS." in page) == production_routes

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7-L production pages drop the demo labels
+
+- In production, the web app no longer shows the "Demo workspace" badge or the demo and preview footers. The sign-in page says "Sign in to MarkOS.", and the footer reminds you to check figures against the original bill. Synthetic and preview pages are unchanged.
+
 ## 2026-11-29 — M7 runbook after the first run
 
 - The runbook records what the first production run taught: the Supabase IPv4 add-on and spend cap, a Read/Write/Delete Spaces key, no deploy key for the public repository, the order of the DSN line, recreating services after a secret changes, enabling the agent before chat, the suggested bill questions, and CLI commands that work in zsh.
