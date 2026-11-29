@@ -499,10 +499,10 @@ class ControlService:
                                 from markos_runtime.mail.worker import run_once
 
                                 await run_once(mail_access, store, mail_objects)
-                            if worker:
-                                handled = await worker.run_once()
-                                if not handled and plain_worker:
-                                    await plain_worker.run_once()
+                            # Production has no tool worker, only the plain conversation worker.
+                            handled = worker is not None and await worker.run_once()
+                            if not handled and plain_worker:
+                                await plain_worker.run_once()
                             if consumer and not consumer.ready.is_set():
                                 raise StorageError("broker unavailable")
                             role = (
@@ -521,7 +521,7 @@ class ControlService:
                             self.health.ready = True
                         self.health.passes += 1
                         self.health.touch()
-                    await self.pause(0.25 if worker or publisher else 1)
+                    await self.pause(0.25 if worker or plain_worker or publisher else 1)
             finally:
                 self.health.ready = False
                 if self.http:
