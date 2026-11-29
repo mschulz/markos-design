@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7-K production chat worker
+
+- The production worker now claims and answers chat messages. Before, the loop ran the plain conversation worker only after the tool worker, which production never starts, so messages stayed `queued`. Found in the production smoke test.
+
 ## 2026-11-28 — M7-J production issuer path
 
 - In production, the gateway and worker reach the issuer at `https://issuer:19080/issuer`, not `/fixture`. The issuer serves its operations under its configured endpoint path. The synthetic profile keeps `/fixture`, so the existing preview configs stay valid.
