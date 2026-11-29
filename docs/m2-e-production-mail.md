@@ -1,6 +1,6 @@
 # M2-E production mail plan
 
-Status: draft, 2026-11-29. Nothing is provisioned. Mail stays off until the owner turns it on in the last step.
+Status: approved on 2026-11-29, with the open questions answered as proposed. Nothing is provisioned. Mail stays off until the owner turns it on in the last step.
 
 This plan takes the Gmail code from M2-A to M2-E3 into the M7 production profile. It maps each item of the [M2-E gate checklist](m2-gmail.md#m2-e-gate-checklist) to production, and lists the code, runbook and owner decisions still needed.
 
