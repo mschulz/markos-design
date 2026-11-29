@@ -552,6 +552,12 @@ mail off until the owner turns it on. It never accepts `--confirm-synthetic`, an
 the synthetic commands never accept it. Running it does not authorize real data:
 the gates below still apply.
 
+Owner decision, 2026-11-29 (M2-E6): a second exception. The owner may connect one
+real Gmail mailbox to the production profile, read-only (`gmail.readonly`), by
+following `docs/m2-e-mail-runbook.md` after the M2-E gate checklist. MarkOS never
+sends, changes or deletes mail; Gmail filters file bill emails. Tests, previews and
+fixture profiles stay synthetic. Models, agents and other real accounts stay off.
+
 Off until separately reviewed: real identity,
 accounts, Gmail, models, real MCP connectors, paid or consequential tools,
 personal data and deployment. MarkOS is not production ready. These gates must

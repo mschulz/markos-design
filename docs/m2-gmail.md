@@ -97,7 +97,7 @@ Checked on 2026-11-27 through search summaries of Google's pages, not by reading
 
 ## M2-E gate checklist
 
-The owner approves every item before MarkOS connects to the real mailbox. `<host>` is the public HTTPS origin of the gateway.
+The owner approves every item before MarkOS connects to the real mailbox. `<host>` is the public HTTPS origin of the gateway. The [production mail runbook](m2-e-mail-runbook.md) works through items 3 to 10.
 
 1. **Host.** The cloud host is chosen (an M7 decision). The gateway and the mail worker run on the same host. `<host>` has a valid certificate.
 2. **Retention.** Decided on 2026-11-27: `docs/decisions.md`, "Real data: email stays in Gmail, bill originals stay in MarkOS".

@@ -94,6 +94,8 @@ Owner decisions, 2026-11-27:
    ```
 
    Set `MARKOS_IMAGE_TAG`, `MARKOS_DOMAIN` and `C` again in every new shell.
+   After mail is on, `C` also needs the mail Compose file: see
+   [mail runbook step 6](m2-e-mail-runbook.md#6-start-with-mail-on).
 
 ## 5. Site file
 

@@ -66,8 +66,10 @@ commands are in `docs/development.md`.
 
 ## Data and secrets
 
-- **Synthetic data only.** Real accounts, Gmail, models, personal bills and
-  deployment stay off until Mark enables them. → decisions: Everything runs
+- **Synthetic data only.** Real accounts, models, personal bills and
+  deployment stay off until Mark enables them. Gmail is the one exception: Mark
+  may connect one mailbox, read-only, in production by following
+  `docs/m2-e-mail-runbook.md`. MarkOS never sends, changes or deletes mail. → decisions: Everything runs
   synthetic; real accounts, providers and effects are off
 - **Never commit or log secrets, DSNs, tokens or source content.** → decisions:
   Logs and messages never carry secrets or payloads
