@@ -404,6 +404,40 @@ def password(dsn: str) -> str:
     return value
 
 
+async def roles(conn: Any, groups: tuple[str, ...], logins: dict[str, str]) -> None:
+    """Create each group and login, or reset the password and login flag of one that exists.
+
+    A non-superuser admin, such as Supabase's `postgres`, may not name SUPERUSER or
+    BYPASSRLS in ALTER ROLE, even to turn them off. So a rerun checks those rights
+    instead of setting them, and stops if an existing role has any of them.
+    """
+    from psycopg import sql
+
+    for role in (*groups, *logins):
+        clause = (
+            sql.SQL("LOGIN PASSWORD {}").format(sql.Literal(logins[role]))
+            if role in logins
+            else sql.SQL("NOLOGIN")
+        )
+        rights = await (
+            await conn.execute(
+                "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s",
+                (role,),
+            )
+        ).fetchone()
+        if rights is None:
+            await conn.execute(
+                sql.SQL("CREATE ROLE {} {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS").format(
+                    sql.Identifier(role), clause
+                )
+            )
+        elif rights[0]:
+            raise ContractError(f"database role {role} has admin rights; remove them first")
+        else:
+            await conn.execute(sql.SQL("ALTER ROLE {} {}").format(sql.Identifier(role), clause))
+
+
 async def database(
     etc: Path, site: Site, migrations: Path, admin_dsn: str, reach: dict[str, Any] | None = None
 ) -> None:
@@ -421,21 +455,7 @@ async def database(
 
     logins = {login: password(read_secret(etc, n + "-database-dsn")) for n, login in LOGINS.items()}
     async with await psycopg.AsyncConnection.connect(admin_dsn, autocommit=True) as conn:
-        for role in (*GROUPS, *logins):
-            exists = await (
-                await conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (role,))
-            ).fetchone()
-            verb = "ALTER" if exists else "CREATE"
-            clause = (
-                sql.SQL("LOGIN PASSWORD {}").format(sql.Literal(logins[role]))
-                if role in logins
-                else sql.SQL("NOLOGIN")
-            )
-            await conn.execute(
-                sql.SQL("{} ROLE {} {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS").format(
-                    sql.SQL(verb), sql.Identifier(role), clause
-                )
-            )
+        await roles(conn, GROUPS, logins)
         for group, members in GRANTS.items():
             await conn.execute(
                 sql.SQL("GRANT {} TO {}").format(
