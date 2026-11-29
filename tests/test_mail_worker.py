@@ -33,6 +33,18 @@ def test_alert_history_reads_only_a_valid_history_id(data: bytes, expected: int 
     assert alert_history(data) == expected
 
 
+def test_no_due_mailbox_makes_no_google_client() -> None:
+    # Production boots with mail on before any mailbox is connected. That must stay offline.
+    class NoGoogle:
+        def client(self, token: object) -> object:
+            raise AssertionError("Google contacted with no mailbox due")
+
+    work = MemoryWork(Mailbox((BILLS,), 1000))
+
+    assert asyncio.run(run_once(NoGoogle(), work)) == PassResult()  # type: ignore[arg-type]
+    assert work.finished == []
+
+
 def test_due_work_renews_the_allowlisted_watch_and_syncs() -> None:
     gmail = FakeGmail()
     work = MemoryWork(Mailbox((BILLS,), 1000), due=WorkClaim(1, True, True, 0, (BILLS,)))

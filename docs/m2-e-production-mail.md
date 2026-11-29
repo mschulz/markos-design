@@ -40,10 +40,11 @@ This plan takes the Gmail code from M2-A to M2-E3 into the M7 production profile
 Each step is one PR, reviewed and merged separately. Tests never call Google.
 
 1. **M2-E4 plan:** this document.
-2. **M2-E5 code.** Mail stays off by default.
-   - `compose.production.yml`: a `mail` service on the runtime image, with its database DSN, `mail-token-key`, `mail-google-client-secret` and the Spaces keys. The gateway also gets the mail database DSN and `mail-google-client-secret`.
-   - `provision.py`: a `mail` section in `site.json` (client ID, topic, push account, enabled). It derives the public key from `mail-token-key`, and writes the gateway and mail configs with mail on only when the section is enabled. With no section, the configs stay as today.
-   - CI boot test: boot once with mail on and check that every service is healthy and the Mail routes answer. This needs Google to be contacted only on use, as for sign-in. M2-E5 checks that with no connected mailbox, the mail process makes no Google call.
+2. **M2-E5 code.** Mail stays off by default. Done as follows:
+   - **Compose:** `compose.production.yml` stays mail-off. A separate file, `compose.production-mail.yml`, adds the `mail` service and the gateway's mail secrets. The mail service gets its database DSN, `mail-token-key`, `mail-google-client-secret` and the Spaces keys. The gateway also gets the mail database DSN and `mail-google-client-secret`. The old `mail` profile in the base file is removed: it mounted the sign-in secret and the wrong DSN name.
+   - **Provisioning:** `site.json` takes an optional `mail` section (`enabled`, client ID, topic, push account). `enabled` defaults to false. When it is true, `configs` writes `mail.json` and a gateway config with mail on, with the public key from `mail-token-key`. `database` adds the `control-mail` service identity, as the fixture process does (publish and ingest mail). With no section, the configs stay as today.
+   - **Configs are rewritten when they change.** They hold no secret and come from `site.json` alone, so `configs` replaces a changed file atomically. Secrets are still never overwritten.
+   - **CI:** the production boot job runs twice, with mail off and with mail on. The mail-on run checks that every service is healthy, that the Mail routes answer 401 without a session or push token, and that only the mail process holds `mail-token-key`. A unit test checks that the mail pass makes no Google client while no mailbox is due.
 3. **M2-E6 runbook.** Steps for the mail project, OAuth client, topic, push subscription, dead-letter topic and secrets. Then `provision.sh` with mail on, the Gmail filters and the first connect, with the checks from gate item 10.
 
 ## Rule change
