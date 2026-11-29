@@ -4,7 +4,7 @@
 
 - The worker logs each failed chat run as one JSON line with a fixed reason code and a count, for example `{"event": "chat_failed", "reason": "authority", "count": 1}`. Lines carry no identifiers or message content.
 - Migration `0028` wraps `claim_chat`. The claim now reports the runs it ended itself, such as stale authority or three used attempts, so those are logged too. Before, they failed without a trace outside the database.
-- `CLAUDE.md`: the next migration is `0029`.
+- `CLAUDE.md`: the next migration is `0029`. The runbook gains step 11, which applies a new migration in production.
 
 ## 2026-11-29 — M7-L production pages drop the demo labels
 
