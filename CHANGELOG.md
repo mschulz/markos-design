@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7-O amount-due wordings in bill questions
+
+- The bill question box now answers the amount due for more exact wordings, such as "How much is due?", "What's due?", "What do I owe?" and "Total due". Matching stays an exact lookup after case, spacing and end punctuation are removed, so answers stay deterministic and cited. "When is this bill due?" still gives the due date, and vague questions such as "When is it due?" still get the explicit limitation.
+
 ## 2026-11-29 — M7-N rerun the database step on Supabase
 
 - `provision.sh database` failed on its second run against Supabase with "permission denied to alter role". Supabase's `postgres` is not a superuser, and PostgreSQL lets only a superuser name `SUPERUSER` or `BYPASSRLS` in `ALTER ROLE`, even to turn them off. A rerun now resets only the password and login flag of an existing role. It stops with an error if that role has superuser, create-database, create-role or bypass-RLS rights.
