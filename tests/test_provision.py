@@ -1,5 +1,6 @@
 """The owner's provisioning steps never overwrite, never print a secret and fail closed."""
 
+import base64
 import json
 import socket
 import stat
@@ -108,6 +109,52 @@ def test_configs_are_valid_production_profiles(etc: Path) -> None:
         assert cfg.mail_enabled is False
     issuer = load_production(etc / "config" / "issuer.json")
     assert issuer.google_signin_subjects == {"100000000000000000001": "owner"}
+
+
+MAIL = provision.MailSite(
+    enabled=True,
+    google_client_id="987654321-mail.apps.googleusercontent.com",
+    pubsub_topic="projects/markos-mail/topics/gmail-alerts",
+    push_account="gmail-push@markos-mail.iam.gserviceaccount.com",
+)
+
+
+def test_mail_configs_split_the_mail_settings(etc: Path) -> None:
+    pytest.importorskip("cryptography")
+    from markos_runtime.control_lifecycle.production import load_production
+    from markos_runtime.mail.sealing import TokenKey
+
+    provision.generate(etc, SITE)
+    provision.configs(etc, SITE)
+    site = provision.Site.model_validate({**dict(SITE), "mail": MAIL})
+    # Turning mail on rewrites the gateway's config and adds the mail process.
+    assert set(provision.configs(etc, site)) == {"gateway", "mail"}
+    assert provision.configs(etc, site) == []
+    cfg = {n: load_production(etc / "config" / (n + ".json")) for n in provision.services(site)}
+    assert {n for n, c in cfg.items() if c.mail_enabled} == {"gateway", "mail"}
+    assert cfg["issuer"].google_client_id == SITE.google_client_id
+    assert cfg["gateway"].google_client_id == cfg["mail"].google_client_id == MAIL.google_client_id
+    assert cfg["gateway"].push_account == MAIL.push_account and cfg["mail"].push_account is None
+    assert cfg["mail"].pubsub_topic == MAIL.pubsub_topic and cfg["gateway"].pubsub_topic is None
+    private = (etc / "secrets" / "mail-token-key").read_text().strip()
+    public = TokenKey(base64.urlsafe_b64decode(private)).public
+    assert cfg["gateway"].mail_worker_public_key == base64.urlsafe_b64encode(public).decode()
+    assert private not in (etc / "config" / "gateway.json").read_text()
+    # Turning it off again rewrites only the gateway; mail.json stays until removed by hand.
+    off = provision.Site.model_validate({**dict(site), "mail": None})
+    assert provision.configs(etc, off) == ["gateway"]
+    assert load_production(etc / "config" / "gateway.json").mail_enabled is False
+
+
+def test_mail_settings_default_to_off(etc: Path) -> None:
+    body = json.loads(SITE.to_wire())
+    mail = MAIL.model_dump(mode="json")
+    del mail["enabled"]
+    (etc / "site.json").write_text(json.dumps({**body, "mail": mail}))
+    assert provision.load_site(etc).mail_on is False
+    (etc / "site.json").write_text(json.dumps({**body, "mail": {**mail, "push_account": "x"}}))
+    with pytest.raises(ContractError):
+        provision.load_site(etc)
 
 
 def test_database_step_requires_a_verified_admin_dsn(

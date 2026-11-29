@@ -1,0 +1,49 @@
+# Mail on: use with compose.production.yml, after `provision.sh configs` has written
+# mail.json and a gateway.json with mail settings (docs/m2-e-production-mail.md).
+# The gateway and the mail process get the mail project's OAuth client secret, never
+# the sign-in one. Only the mail process holds the private token key.
+services:
+  gateway:
+    secrets:
+      - {source: mail-database-dsn, target: MARKOS_CONTROL_MAIL_DATABASE_DSN}
+      - {source: mail-google-client-secret, target: MARKOS_CONTROL_GOOGLE_CLIENT_SECRET}
+
+  mail:
+    image: markos-runtime:${MARKOS_IMAGE_TAG:?explicit image tag required}
+    init: true
+    user: '10001:10001'
+    read_only: true
+    tmpfs: ['/tmp:size=16m,noexec,nosuid']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    ulimits:
+      nofile: {soft: 1024, hard: 1024}
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+    healthcheck:
+      test: ['CMD', '/opt/runtime/.venv/bin/python', '-m', 'markos_runtime', 'health', '--port', '8780']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    command: ['serve-control-production', '--confirm-production', '--config', '/etc/markos/config.json']
+    volumes:
+      - ${MARKOS_ETC:-/etc/markos}/config/mail.json:/etc/markos/config.json:ro
+      - ${MARKOS_ETC:-/etc/markos}/tls:/etc/markos/tls:ro
+    secrets:
+      - {source: mail-database-dsn, target: MARKOS_CONTROL_DATABASE_DSN}
+      - {source: mail-token-key, target: MARKOS_CONTROL_MAIL_TOKEN_KEY}
+      - {source: mail-google-client-secret, target: MARKOS_CONTROL_GOOGLE_CLIENT_SECRET}
+      - {source: spaces-access-key, target: MARKOS_CONTROL_SPACES_ACCESS_KEY}
+      - {source: spaces-secret-key, target: MARKOS_CONTROL_SPACES_SECRET_KEY}
+
+secrets:
+  mail-database-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/mail-database-dsn'}
+  mail-token-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/mail-token-key'}
+  mail-google-client-secret: {file: '${MARKOS_ETC:-/etc/markos}/secrets/mail-google-client-secret'}

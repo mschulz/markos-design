@@ -274,10 +274,15 @@ jobs:
         run: docker compose -p "$MARKOS_TEST_COMPOSE_PROJECT" -f infrastructure/compose.m0-test.yml down -v --remove-orphans
 
   production-boot:
-    name: Production profile boot
+    name: ${{ matrix.mail == 'on' && 'Production profile boot with mail' || 'Production profile boot' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mail: ['off', 'on']
     env:
+      MARKOS_CI_MAIL: ${{ matrix.mail }}
       MARKOS_TEST_COMPOSE_PROJECT: markos-m7-${{ github.run_id }}-${{ github.run_attempt }}
       MARKOS_REQUIRE_PRODUCTION_BOOT: '1'
       MARKOS_CI_POSTGRES_PORT: '45432'
@@ -298,7 +303,7 @@ jobs:
         run: uv run --no-sync python -m tests.production_boot.support bootstrap --confirm-synthetic
       - name: Boot the production Compose file
         run: uv run --no-sync python -m tests.production_boot.support start --confirm-synthetic
-      - name: Every fixture is off and Caddy is the only listener
+      - name: Every fixture is off, Caddy is the only listener, mail matches the matrix
         run: uv run --no-sync pytest -q tests/production_boot
       - name: Container status on failure
         if: failure()

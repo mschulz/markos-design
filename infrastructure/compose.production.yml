@@ -1,5 +1,6 @@
 # M7 production profile: one VM, Docker Compose, Supabase PostgreSQL off the VM.
 # Nothing here is provisioned. docs/m7-production.md has the design.
+# Mail is off here. compose.production-mail.yml adds it (docs/m2-e-production-mail.md).
 #
 # Host layout under MARKOS_ETC (default /etc/markos), all owned by root:
 #   config/<service>.json  each service's ProductionServiceConfig, with health_port 8780
@@ -188,21 +189,6 @@ services:
     depends_on:
       issuer: {condition: service_healthy}
 
-  # Mail is off until the owner turns it on: `--profile mail`, plus mail settings on
-  # the gateway (a later change).
-  mail:
-    <<: *markos
-    profiles: [mail]
-    volumes:
-      - ${MARKOS_ETC:-/etc/markos}/config/mail.json:/etc/markos/config.json:ro
-      - ${MARKOS_ETC:-/etc/markos}/tls:/etc/markos/tls:ro
-    secrets:
-      - {source: mail-database-dsn, target: MARKOS_CONTROL_MAIL_DATABASE_DSN}
-      - {source: google-client-secret, target: MARKOS_CONTROL_GOOGLE_CLIENT_SECRET}
-      - {source: mail-token-key, target: MARKOS_CONTROL_MAIL_TOKEN_KEY}
-      - {source: spaces-access-key, target: MARKOS_CONTROL_SPACES_ACCESS_KEY}
-      - {source: spaces-secret-key, target: MARKOS_CONTROL_SPACES_SECRET_KEY}
-
 secrets:
   tls-server-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/tls-server-key'}
   rabbitmq-tls-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/rabbitmq-tls-key'}
@@ -212,7 +198,6 @@ secrets:
   publisher-database-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/publisher-database-dsn'}
   worker-database-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/worker-database-dsn'}
   activity-database-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/activity-database-dsn'}
-  mail-database-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/mail-database-dsn'}
   broker-publisher-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/broker-publisher-dsn'}
   broker-worker-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/broker-worker-dsn'}
   broker-activity-dsn: {file: '${MARKOS_ETC:-/etc/markos}/secrets/broker-activity-dsn'}
@@ -226,7 +211,6 @@ secrets:
   spaces-access-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/spaces-access-key'}
   spaces-secret-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/spaces-secret-key'}
   google-client-secret: {file: '${MARKOS_ETC:-/etc/markos}/secrets/google-client-secret'}
-  mail-token-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/mail-token-key'}
 
 volumes:
   caddy-data:

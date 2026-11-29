@@ -25,7 +25,6 @@ ETC = FOLDER / "etc"
 DOMAIN = "markos.markos-ci.test"
 DATABASE_HOST = "db.markos-ci.test"
 PASSWORD = "synthetic-test-only"
-SERVICES = provision.SERVICES
 CERT_DAYS = "2"
 SITE = provision.Site(
     schema_version=1,
@@ -39,6 +38,30 @@ SITE = provision.Site(
         endpoint="https://spaces.markos-ci.test", region="ci", bucket="markos-ci-bills"
     ),
 )
+# The mail Google Cloud project's settings. Nothing contacts Google without a mailbox.
+MAIL = provision.MailSite(
+    enabled=True,
+    google_client_id="987654321-markoscimail.apps.googleusercontent.com",
+    pubsub_topic="projects/markos-ci-mail/topics/gmail-alerts",
+    push_account="gmail-push@markos-ci-mail.iam.gserviceaccount.com",
+)
+
+
+def mail_on() -> bool:
+    """The CI matrix boots once with mail off (the default) and once with mail on."""
+    raw = os.environ.get("MARKOS_CI_MAIL", "off")
+    if raw not in {"off", "on"}:
+        raise ValueError("MARKOS_CI_MAIL must be off or on")
+    return raw == "on"
+
+
+def site() -> provision.Site:
+    if not mail_on():
+        return SITE
+    return provision.Site.model_validate({**dict(SITE), "mail": MAIL})
+
+
+SERVICES = provision.services(site())
 
 
 def project() -> str:
@@ -91,15 +114,15 @@ def compose(*args: str, timeout: int = 300) -> bytes:
     binary = ["docker", "compose"]
     if subprocess.run([*binary, "version"], capture_output=True).returncode:
         binary = ["docker-compose"]
+    files = ["compose.production.yml", "compose.production-ci.yml"]
+    if mail_on():
+        files.append("compose.production-mail.yml")
     return command(
         [
             *binary,
             "-p",
             project(),
-            "-f",
-            str(ROOT / "infrastructure/compose.production.yml"),
-            "-f",
-            str(ROOT / "infrastructure/compose.production-ci.yml"),
+            *(x for f in files for x in ("-f", str(ROOT / "infrastructure" / f))),
             *args,
         ],
         timeout=timeout,
@@ -155,7 +178,7 @@ def prepare() -> None:
         ("db.key", "standin/db.key"),
     ]:
         provision.write(ETC / target, (FOLDER / source).read_bytes(), 0o644)
-    (ETC / "site.json").write_bytes(SITE.to_wire())
+    (ETC / "site.json").write_bytes(site().to_wire())
     provision.generate(ETC, provision.load_site(ETC))
     for name in sorted(provision.OWNER_SECRETS - {"supabase-admin-dsn"}):
         provision.put_secret(ETC, name, "synthetic-ci-" + name)
@@ -178,9 +201,9 @@ def bootstrap() -> None:
     project()
     reach = {"hostaddr": "127.0.0.1", "port": port("MARKOS_CI_POSTGRES_PORT")}
     migrations = ROOT / "infrastructure/migrations"
-    asyncio.run(provision.database(ETC, SITE, migrations, admin(), reach))
+    asyncio.run(provision.database(ETC, site(), migrations, admin(), reach))
     # A rerun must change nothing and must not fail.
-    asyncio.run(provision.database(ETC, SITE, migrations, admin(), reach))
+    asyncio.run(provision.database(ETC, site(), migrations, admin(), reach))
     if sys.platform == "linux":
         # Production layout: each secret is owned by the one container user that reads it.
         secrets = ETC / "secrets"

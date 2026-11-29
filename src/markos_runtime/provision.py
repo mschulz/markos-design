@@ -2,7 +2,8 @@
 
 It runs inside the runtime image as root, through `infrastructure/provision.sh`, against
 the host folder `/etc/markos`. It never prints a secret. Each step skips files that
-already exist, so a rerun is safe. It never rotates a secret.
+already exist, so a rerun is safe. It never rotates a secret. Configs hold no secret
+and come from site.json alone, so `configs` replaces one whose content changed.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from uuid import UUID, uuid4
 
 from pydantic import Field, field_validator
 
-from markos_runtime.contracts.base import ContractError, Domain
+from markos_runtime.contracts.base import ContractError, Domain, ValueModel
 from markos_runtime.contracts.control import ControlValue
 from markos_runtime.control_lifecycle.config import GoogleSubject, MarkosSubject
 from markos_runtime.control_lifecycle.production import (
@@ -38,7 +39,8 @@ ISSUER_ENDPOINT = "https://issuer:19080/issuer"
 # Uids of the container users that read each secret.
 MARKOS_UID, RABBITMQ_UID = 10001, 999
 RABBITMQ_SECRETS = {"rabbitmq-definitions", "rabbitmq-tls-key"}
-# Component: (service identity, database secret). Mail stays off; its login is made anyway.
+# Component: (service identity, database secret). Mail is added only when site.json
+# turns it on; its database login is made anyway.
 SERVICES = {
     "gateway": ("control-gateway", "gateway"),
     "issuer": ("control-gateway", "issuer"),
@@ -48,6 +50,7 @@ SERVICES = {
     "activity": ("control-activity", "activity"),
     "worker": ("control-test-agent", "worker"),
 }
+MAIL_SERVICE = ("control-mail", "mail")
 # Database secret: login role.
 LOGINS = {
     "migrator": "markos_migrator",
@@ -86,6 +89,7 @@ OWNER_SECRETS = {
     "google-client-secret",
     "spaces-access-key",
     "spaces-secret-key",
+    "mail-google-client-secret",
 }
 TOPOLOGY = {
     "exchanges": [
@@ -131,6 +135,21 @@ TOPOLOGY = {
 }
 
 
+class MailSite(ValueModel):
+    """Mail settings from the mail Google Cloud project. Mail is on only when enabled."""
+
+    enabled: bool = False
+    google_client_id: str = Field(
+        pattern=r"^[0-9]{1,32}-[a-z0-9]{1,64}\.apps\.googleusercontent\.com$"
+    )
+    pubsub_topic: str = Field(
+        pattern=r"^projects/[a-z][a-z0-9-]{1,62}/topics/[A-Za-z][A-Za-z0-9._-]{1,254}$"
+    )
+    push_account: str = Field(
+        pattern=r"^[a-z0-9-]{1,64}@[a-z0-9-]{1,64}\.iam\.gserviceaccount\.com$"
+    )
+
+
 class Site(ControlValue):
     """The owner's choices, in `/etc/markos/site.json`. Nothing here is secret."""
 
@@ -143,6 +162,11 @@ class Site(ControlValue):
     google_subject: GoogleSubject
     markos_subject: MarkosSubject
     spaces: SpacesSettings
+    mail: MailSite | None = None
+
+    @property
+    def mail_on(self) -> bool:
+        return self.mail is not None and self.mail.enabled
 
     @field_validator("domain", "database_host")
     @classmethod
@@ -358,8 +382,26 @@ def definitions(etc: Path) -> dict[str, Any]:
     }
 
 
-def config(site: Site, component: str) -> ProductionServiceConfig:
-    service, _ = SERVICES[component]
+def services(site: Site) -> dict[str, tuple[str, str]]:
+    return {**SERVICES, "mail": MAIL_SERVICE} if site.mail_on else dict(SERVICES)
+
+
+def mail_public_key(etc: Path) -> str:
+    """The gateway seals mail tokens with this; only the mail process holds the private key."""
+    from markos_runtime.mail.sealing import TokenKey
+
+    private = base64.urlsafe_b64decode(read_secret(etc, "mail-token-key"))
+    return base64.urlsafe_b64encode(TokenKey(private).public).decode()
+
+
+def config(site: Site, component: str, public_key: str | None = None) -> ProductionServiceConfig:
+    service, _ = services(site)[component]
+    mail = site.mail if site.mail_on else None
+    mail_role = mail is not None and component in {"gateway", "mail"}
+    if component == "issuer":
+        client_id: str | None = site.google_client_id
+    else:
+        client_id = mail.google_client_id if mail is not None and mail_role else None
     return ProductionServiceConfig.model_validate(
         {
             "schema_version": 1,
@@ -377,8 +419,12 @@ def config(site: Site, component: str) -> ProductionServiceConfig:
             "database_host": site.database_host,
             "database_ca_file": "/etc/markos/tls/supabase-ca.pem",
             "broker_publisher_user": "chatworker" if component == "activity" else "chatpub",
-            "spaces": site.spaces if component == "gateway" else None,
-            "google_client_id": site.google_client_id if component == "issuer" else None,
+            "spaces": site.spaces if component in {"gateway", "mail"} else None,
+            "google_client_id": client_id,
+            "mail_enabled": mail_role,
+            "mail_worker_public_key": public_key if mail_role and component == "gateway" else None,
+            "push_account": mail.push_account if mail and component == "gateway" else None,
+            "pubsub_topic": mail.pubsub_topic if mail and component == "mail" else None,
             "google_signin_subjects": {site.google_subject: site.markos_subject}
             if component == "issuer"
             else None,
@@ -386,12 +432,28 @@ def config(site: Site, component: str) -> ProductionServiceConfig:
     )
 
 
+def replace(path: Path, value: bytes, mode: int, uid: int) -> bool:
+    """Write a file whose content changed, atomically. Return False if it is the same."""
+    try:
+        if path.read_bytes() == value:
+            return False
+    except FileNotFoundError:
+        pass
+    staged = path.with_name(path.name + ".new")
+    staged.unlink(missing_ok=True)
+    write(staged, value, mode, uid)
+    os.replace(staged, path)
+    return True
+
+
 def configs(etc: Path, site: Site) -> list[str]:
-    built = {name: config(site, name).to_wire() for name in SERVICES}
+    """Write each config that is new or changed. Return the names written."""
+    public = mail_public_key(etc) if site.mail_on else None
+    built = {name: config(site, name, public).to_wire() for name in services(site)}
     return [
         name
         for name, body in built.items()
-        if write(etc / "config" / (name + ".json"), body, 0o644, 0)
+        if replace(etc / "config" / (name + ".json"), body, 0o644, 0)
     ]
 
 
@@ -488,6 +550,15 @@ async def database(
                 "WHERE login_role=%s)",
                 (login, service, site.owner_id, site.owner_domain, pub, consume, execute, login),
             )
+        if site.mail_on:
+            # As in the fixture process: the mail login publishes and ingests mail.
+            await conn.execute(
+                "INSERT INTO markos_runtime.service_identities(login_role,service_id,owner_id,"
+                "domain,can_publish,can_ingest_mail) SELECT 'markos_mail','control-mail',%s,%s,"
+                "true,true WHERE NOT EXISTS (SELECT 1 FROM markos_runtime.service_identities "
+                "WHERE login_role='markos_mail')",
+                (site.owner_id, site.owner_domain),
+            )
         principal = await (
             await conn.execute(
                 "SELECT principal_id FROM markos_control.principals "
@@ -580,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Created: " + (", ".join(made) or "nothing (all exist)"))
         elif args.step == "configs":
             made = configs(etc, load_site(etc))
-            print("Created: " + (", ".join(made) or "nothing (all exist)"))
+            print("Written: " + (", ".join(made) or "nothing (all current)"))
         elif args.step == "definitions":
             body = json.dumps(definitions(etc), indent=1).encode()
             if not put_secret(etc, "rabbitmq-definitions", body.decode()):

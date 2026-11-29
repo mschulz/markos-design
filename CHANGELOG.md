@@ -1,5 +1,9 @@
 # Changelog
 
+- **M2-E5 production mail code (mail off by default).** `compose.production-mail.yml` adds the
+  mail process and the gateway's mail secrets. An optional `mail` section in `site.json` makes
+  provisioning write the mail configs and the `control-mail` service identity. `configs` now
+  rewrites a changed config. The production boot job also runs with mail on.
 ## 2026-11-29 — M2-E4 production mail plan
 
 - `docs/m2-e-production-mail.md` maps each M2-E gate item to the M7 production profile. It records the owner decision to give mail its own Google Cloud project, and plans M2-E5 (Compose, provisioning, CI boot with mail on) and M2-E6 (runbook and first connect). Docs only. Mail stays off.
