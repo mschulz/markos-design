@@ -3,9 +3,10 @@
 import asyncio
 import json
 import ssl
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -246,3 +247,54 @@ def test_production_bills_go_to_spaces() -> None:
     assert isinstance(store, SpacesObjects) and store.bucket == "markos"
     with pytest.raises(FatalServiceError):
         asyncio.run(build({}))
+
+
+def test_the_production_worker_claims_conversations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production has no tool worker, so the loop must still run the plain conversation worker."""
+    import markos_runtime.control_lifecycle.service as service
+
+    dsn = f"host={HOST} dbname=postgres user=w sslmode=verify-full sslrootcert={CA}"
+    environ = {"MARKOS_CONTROL_DATABASE_DSN": dsn, "MARKOS_CONTROL_ISSUER_WORKER_TOKEN": TOKEN}
+    control = ControlService(
+        production(component="worker", service_id="control-test-agent", spaces=None), environ
+    )
+    claims: list[dict[str, Any]] = []
+
+    class FakeStore:
+        async def heartbeat(self, **_: Any) -> None:
+            return None
+
+    class FakeDurable:
+        @staticmethod
+        def connect(*_: Any, **__: Any) -> Any:
+            @asynccontextmanager
+            async def opened() -> Any:
+                yield FakeStore()
+
+            return opened()
+
+    class FakeIssuer:
+        def __init__(self, *_: Any, **__: Any) -> None:
+            pass
+
+        async def remote(self, *_: Any) -> dict[str, Any]:
+            return {}
+
+    class FakeWorker:
+        def __init__(self, *_: Any, **kwargs: Any) -> None:
+            self.kwargs = kwargs
+
+        async def run_once(self) -> bool:
+            claims.append(self.kwargs)
+            control.stop.set()
+            return True
+
+    async def probe(_: Any) -> Any:
+        return uuid4()
+
+    monkeypatch.setattr(service, "DurableStore", FakeDurable)
+    monkeypatch.setattr(service, "RemoteFixtureIssuer", FakeIssuer)
+    monkeypatch.setattr(service, "ConversationWorker", FakeWorker)
+    monkeypatch.setattr(control, "probe", probe)
+    asyncio.run(asyncio.wait_for(control.session(), 5))
+    assert claims == [{"confirm_production": True, "timeout_seconds": 10}]
