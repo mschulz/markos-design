@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7 runbook after the first run
+
+- The runbook records what the first production run taught: the Supabase IPv4 add-on and spend cap, a Read/Write/Delete Spaces key, no deploy key for the public repository, the order of the DSN line, recreating services after a secret changes, enabling the agent before chat, the suggested bill questions, and CLI commands that work in zsh.
+
 ## 2026-11-28 — M7 domain
 
 - Owner decision: MarkOS runs at `markos.mcguyver.com`. The runbook and plan record it.
