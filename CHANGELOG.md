@@ -1,5 +1,8 @@
 # Changelog
 
+- **Privacy page.** Production serves a public page at `/app/privacy`. Google needs its URL
+  before the mail OAuth app can be published. It needs no sign-in, and synthetic routes
+  don't serve it.
 - **Mail pass failure log.** The mail process writes one JSON line per failed pass
   (`"event": "pass_failed"`), with fixed codes for the error kind, the Gmail operation and
   the HTTP status. It never logs tokens, label IDs or mail. Runbook step 8.1 uses it.
@@ -382,10 +385,6 @@ The format is inspired by *Keep a Changelog*, but organised around design milest
 ---
 
 ## Unreleased
-
-- Production serves a public privacy page at `/app/privacy`. Google needs its URL
-  before the mail OAuth app can be published. The page needs no sign-in, and
-  synthetic previews don't serve it.
 
 ### M1-F governance and synthetic tools prepared for review — 13 November 2026
 
