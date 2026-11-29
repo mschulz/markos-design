@@ -1,5 +1,8 @@
 # Changelog
 
+- **Privacy page.** Production serves a public page at `/app/privacy`. Google needs its URL
+  before the mail OAuth app can be published. It needs no sign-in, and synthetic routes
+  don't serve it.
 - **Mail pass failure log.** The mail process writes one JSON line per failed pass
   (`"event": "pass_failed"`), with fixed codes for the error kind, the Gmail operation and
   the HTTP status. It never logs tokens, label IDs or mail. Runbook step 8.1 uses it.

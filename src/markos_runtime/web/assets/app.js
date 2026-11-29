@@ -89,6 +89,7 @@
     for (const key of ["state", "nonce", "code_challenge"]) target.searchParams.set(key, source.searchParams.get(key));
     target.searchParams.set("mode", "browser"); location.assign(target);
   }
+  if (page === "privacy") return;
   if (page === "sign-in") {
     document.getElementById("begin-login").onclick = () => run(signIn); return;
   }
