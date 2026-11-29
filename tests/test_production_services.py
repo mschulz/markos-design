@@ -322,6 +322,34 @@ def test_production_pages_drop_the_demo_labels(production_routes: bool) -> None:
     assert (b"Sign in to MarkOS." in page) == production_routes
 
 
+@pytest.mark.parametrize("production_routes", [True, False])
+def test_the_privacy_page_is_production_only(production_routes: bool) -> None:
+    from starlette.requests import Request  # type: ignore[import-not-found]
+
+    from markos_runtime.api.application import ApiFault
+    from markos_runtime.web.routes import WebRoutes
+
+    routes = (
+        bill_routes()
+        if production_routes
+        else SyntheticGovernanceApiConfig.model_validate(
+            {**ROUTES, "api_origin": "https://127.0.0.1:18443"}
+        )
+    )
+    flag = {"confirm_production" if production_routes else "confirm_synthetic": True}
+    api = SyntheticApi(routes, object(), FixtureIssuer(), KEY, **flag)  # type: ignore[arg-type]
+    scope = {"type": "http", "method": "GET", "path": "/app/privacy", "query_string": b""}
+    request = Request({**scope, "headers": []})
+    if not production_routes:
+        with pytest.raises(ApiFault):
+            asyncio.run(WebRoutes(api).handle(request, b""))
+        return
+    page = asyncio.run(WebRoutes(api).handle(request, b"")).body
+    assert b'data-page="privacy"' in page
+    assert b"never sends, changes or deletes email" in page
+    assert b"Limited Use" in page
+
+
 def test_failure_logs_carry_only_fixed_reasons(capsys: pytest.CaptureFixture[str]) -> None:
     from markos_runtime.control.conversation import log_failures
 

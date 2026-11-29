@@ -128,6 +128,9 @@ class WebRoutes:
             pages["/app/bills"] = "Electricity bills"
         if getattr(self.api, "mail_available", False):
             pages["/app/mail"] = "Mail"
+        # Public, static and signed-out: Google's consent screen links to it.
+        if hasattr(self.api.config, "production_profile"):
+            pages["/app/privacy"] = "Privacy"
         context: dict[str, Any] = {
             "title": pages.get(path, "Sign in"),
             "page": path.removeprefix("/app/") if path != "/app" else "conversations",

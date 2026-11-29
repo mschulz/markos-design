@@ -383,6 +383,10 @@ The format is inspired by *Keep a Changelog*, but organised around design milest
 
 ## Unreleased
 
+- Production serves a public privacy page at `/app/privacy`. Google needs its URL
+  before the mail OAuth app can be published. The page needs no sign-in, and
+  synthetic previews don't serve it.
+
 ### M1-F governance and synthetic tools prepared for review — 13 November 2026
 
 - Reviewed main `231a018` after PR #23; exact M1-E tree/history preserved and all six post-merge checks pass with 770 cases.
