@@ -120,6 +120,7 @@ MAIL = provision.MailSite(
 
 
 def test_mail_configs_split_the_mail_settings(etc: Path) -> None:
+    pytest.importorskip("cryptography")
     from markos_runtime.control_lifecycle.production import load_production
     from markos_runtime.mail.sealing import TokenKey
 

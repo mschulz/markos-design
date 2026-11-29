@@ -10,7 +10,15 @@ from urllib.parse import urlencode, urlsplit
 
 import pytest
 
-from tests.production_boot.support import DOMAIN, SERVICES, command, compose, mail_on, port
+from tests.production_boot.support import (
+    DOMAIN,
+    SERVICES,
+    SITE,
+    command,
+    compose,
+    mail_on,
+    port,
+)
 
 PUBLISHED = {"caddy", "supabase"}
 
@@ -94,7 +102,8 @@ def test_fixture_login_is_absent(caddy_trust: ssl.SSLContext) -> None:
 def test_mail_routes_answer_only_when_mail_is_on(caddy_trust: ssl.SSLContext) -> None:
     # Neither request contacts Google: a push without a token fails before any key fetch.
     push = get(caddy_trust, "POST", "/api/v1/mail/alerts", b"{}").status
-    read = get(caddy_trust, "GET", "/api/v1/mail").status
+    scope = urlencode({"owner_id": str(SITE.owner_id), "domain": SITE.owner_domain})
+    read = get(caddy_trust, "GET", "/api/v1/mail?" + scope).status
     if mail_on():
         assert (push, read) == (401, 401)
     else:
