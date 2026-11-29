@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7-N rerun the database step on Supabase
+
+- `provision.sh database` failed on its second run against Supabase with "permission denied to alter role". Supabase's `postgres` is not a superuser, and PostgreSQL lets only a superuser name `SUPERUSER` or `BYPASSRLS` in `ALTER ROLE`, even to turn them off. A rerun now resets only the password and login flag of an existing role. It stops with an error if that role has superuser, create-database, create-role or bypass-RLS rights.
+
 ## 2026-11-29 — M7-M chat failure logs
 
 - The worker logs each failed chat run as one JSON line with a fixed reason code and a count, for example `{"event": "chat_failed", "reason": "authority", "count": 1}`. Lines carry no identifiers or message content.
