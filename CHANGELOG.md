@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M2-E4 production mail plan
+
+- `docs/m2-e-production-mail.md` maps each M2-E gate item to the M7 production profile. It records the owner decision to give mail its own Google Cloud project, and plans M2-E5 (Compose, provisioning, CI boot with mail on) and M2-E6 (runbook and first connect). Docs only. Mail stays off.
+
 ## 2026-11-29 — M7-P name the failed bill-store step
 
 - A bill-store failure used to reach the logs as nothing, and the client saw only "The service is unavailable". The gateway now logs one line per failure, for example `{"component": "bill_store", "event": "store_failed", "action": "save", "step": "write", "status": 403}`. Actions, steps and the HTTP status are fixed codes. The line never carries keys, owner IDs, digests or bill content. The client response is unchanged. Runbook step 3.2 shows the line a read-only Spaces key produces.
