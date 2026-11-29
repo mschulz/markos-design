@@ -1,11 +1,19 @@
 """Mail worker pass on fakes: alert parsing, renewal, sync and kept renewals."""
 
 import asyncio
+import json
 
 import pytest
 
+from markos_runtime.knowledge.objects import BillObjectError
 from markos_runtime.mail.ingest import Mailbox, SyncResult
-from markos_runtime.mail.worker import PassResult, WorkClaim, alert_history, run_once
+from markos_runtime.mail.worker import (
+    PassResult,
+    WorkClaim,
+    alert_history,
+    log_pass_failure,
+    run_once,
+)
 from tests.gmail_support import FakeGmail, MemoryWork
 
 BILLS = "Label_bills"
@@ -84,3 +92,65 @@ def test_unreachable_google_leaves_the_disconnect_for_the_next_lease() -> None:
     with pytest.raises(OSError, match="unreachable"):
         asyncio.run(run_once(gmail, work))
     assert (gmail.revoked, work.finished) == (0, [])
+
+
+class GoogleError(Exception):
+    """Stands in for mail.google.GoogleError, which needs the control extra."""
+
+
+class GrantRevoked(GoogleError):
+    pass
+
+
+class StorageError(ValueError):
+    pass
+
+
+SECRET = "ya29.secret-token Label_123 msg-18c2f"
+
+
+@pytest.mark.parametrize(
+    ("error", "fields"),
+    [
+        (
+            GoogleError("message: HTTP 400"),
+            {"error": "google", "operation": "message", "status": 400},
+        ),
+        (
+            GoogleError("watch: unreachable"),
+            {"error": "google", "operation": "watch", "reason": "unreachable"},
+        ),
+        (
+            GoogleError("token refresh: HTTP 503"),
+            {"error": "google", "operation": "token refresh", "status": 503},
+        ),
+        (GrantRevoked("token refresh: invalid_grant"), {"error": "google_revoked"}),
+        (GoogleError(SECRET + ": HTTP 400"), {"error": "google"}),
+        (GoogleError("list: " + SECRET), {"error": "google", "operation": "list"}),
+        (GoogleError("list: HTTP 4000"), {"error": "google", "operation": "list"}),
+        (
+            BillObjectError(SECRET, "write", 403),
+            {"error": "bill_store", "step": "write", "status": 403},
+        ),
+        (BillObjectError(SECRET, SECRET, 99), {"error": "bill_store"}),
+        (StorageError(SECRET), {"error": "database"}),
+        (TimeoutError(), {"error": "timeout"}),
+        (RuntimeError(SECRET), {"error": "other"}),
+    ],
+)
+def test_failed_pass_logs_only_fixed_codes(
+    error: Exception, fields: dict[str, object], capsys: pytest.CaptureFixture[str]
+) -> None:
+    log_pass_failure(error)
+    out = capsys.readouterr().out
+    assert json.loads(out) == {"component": "mail", "event": "pass_failed", **fields}
+    assert "secret" not in out and "Label_123" not in out
+
+
+def test_real_google_errors_match_by_name(capsys: pytest.CaptureFixture[str]) -> None:
+    google = pytest.importorskip("markos_runtime.mail.google")
+    log_pass_failure(google.GoogleError("history: HTTP 403"))
+    log_pass_failure(google.GrantRevoked("no stored token"))
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert [x["error"] for x in lines] == ["google", "google_revoked"]
+    assert lines[0]["status"] == 403

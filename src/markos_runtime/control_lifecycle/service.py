@@ -496,9 +496,13 @@ class ControlService:
                                     raise StorageError("broker unavailable")
                                 await publisher.publish_once()
                             if mail_access is not None:
-                                from markos_runtime.mail.worker import run_once
+                                from markos_runtime.mail.worker import log_pass_failure, run_once
 
-                                await run_once(mail_access, store, mail_objects)
+                                try:
+                                    await run_once(mail_access, store, mail_objects)
+                                except Exception as error:
+                                    log_pass_failure(error)
+                                    raise
                             # Production has no tool worker, only the plain conversation worker.
                             handled = worker is not None and await worker.run_once()
                             if not handled and plain_worker:

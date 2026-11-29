@@ -12,12 +12,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from markos_runtime.knowledge.objects import BillStore
+from markos_runtime.knowledge.objects import STORE_STEPS, BillObjectError, BillStore
 from markos_runtime.mail.bills import BillWork, import_bills
 from markos_runtime.mail.gmail import GmailAccess, SealedToken
 from markos_runtime.mail.ingest import MailRecords, SyncResult, sync
 
 MAX_ALERT_BYTES = 1024
+# Fixed codes for a failed pass. Only these, and an HTTP status, are ever logged.
+GOOGLE_OPERATIONS = frozenset(
+    {"attachment", "history", "list", "message", "profile", "revoke", "stop"}
+    | {"token exchange", "token refresh", "watch"}
+)
+GOOGLE_REASONS = frozenset(
+    {"unreachable", "malformed response", "response too large", "invalid_grant"}
+)
 LEASE_SECONDS = 120
 
 
@@ -96,3 +104,39 @@ async def run_once(
         raise
     await work.finish_work(claim, claim.sync, expires)
     return PassResult(claim.renew, result, bills=tuple(bills or ()))
+
+
+def log_pass_failure(error: BaseException) -> None:
+    """One JSON line per failed pass: fixed codes and a status, never tokens, IDs or mail.
+
+    Google and database errors are matched by class name, so this module needs
+    neither httpx nor psycopg.
+    """
+    names = {c.__name__ for c in type(error).__mro__}
+    event: dict[str, object] = {"component": "mail", "event": "pass_failed"}
+    if "GrantRevoked" in names:
+        event["error"] = "google_revoked"
+    elif "GoogleError" in names:
+        event["error"] = "google"
+        operation, _, detail = str(error).partition(": ")
+        if operation in GOOGLE_OPERATIONS:
+            event["operation"] = operation
+            code = detail.removeprefix("HTTP ")
+            if code != detail and code.isdigit() and 100 <= int(code) <= 599:
+                event["status"] = int(code)
+            elif detail in GOOGLE_REASONS:
+                event["reason"] = detail
+    elif isinstance(error, BillObjectError):
+        event["error"] = "bill_store"
+        step, status = getattr(error, "step", None), getattr(error, "status", None)
+        if step in STORE_STEPS:
+            event["step"] = step
+        if type(status) is int and 100 <= status <= 599:
+            event["status"] = status
+    elif "StorageError" in names:
+        event["error"] = "database"
+    elif isinstance(error, TimeoutError):
+        event["error"] = "timeout"
+    else:
+        event["error"] = "other"
+    print(json.dumps(event), flush=True)
