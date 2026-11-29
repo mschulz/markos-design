@@ -302,7 +302,7 @@ def test_the_production_worker_claims_conversations(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.parametrize("production_routes", [True, False])
 def test_production_pages_drop_the_demo_labels(production_routes: bool) -> None:
-    from starlette.requests import Request
+    from starlette.requests import Request  # type: ignore[import-not-found]
 
     from markos_runtime.web.routes import WebRoutes
 
