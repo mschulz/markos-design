@@ -1,6 +1,7 @@
 """Spaces bill object adapter: SigV4 vector, in-process refusals, and a disposable SeaweedFS S3."""
 
 import hashlib
+import json
 import os
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from uuid import uuid4
 import httpx2  # type: ignore[import-not-found,unused-ignore]
 import pytest
 
-from markos_runtime.knowledge.objects import LIMITS, BillObjectError
+from markos_runtime.knowledge.objects import LIMITS, BillObjectError, log_store_failure
 from markos_runtime.knowledge.spaces import EMPTY_SHA256, SpacesObjects, authorization
 
 OWNER = uuid4()
@@ -126,6 +127,50 @@ def test_existing_object_with_other_bytes_fails_put() -> None:
     objects = adapter(lambda r: httpx2.Response(200, content=b"other"))
     with pytest.raises(BillObjectError, match="integrity"):
         objects.put(OWNER, "personal", BODY)
+
+
+def put_refused(request: httpx2.Request) -> httpx2.Response:
+    # A read-only key: the existence check finds nothing, the upload is refused.
+    return httpx2.Response(404 if request.method == "GET" else 403)
+
+
+@pytest.mark.parametrize(
+    ("handler", "call", "step", "status"),
+    [
+        (put_refused, "put", "write", 403),
+        (lambda r: httpx2.Response(403), "read", "read", 403),
+        (lambda r: httpx2.Response(404), "read", "missing", None),
+        (lambda r: httpx2.Response(200, content=b"other"), "read", "integrity", None),
+        (lambda r: httpx2.Response(500), "delete", "delete", 500),
+    ],
+)
+def test_errors_name_the_failed_step(
+    handler: Callable[[httpx2.Request], httpx2.Response], call: str, step: str, status: int | None
+) -> None:
+    objects = adapter(handler)
+    with pytest.raises(BillObjectError) as caught:
+        if call == "put":
+            objects.put(OWNER, "personal", BODY)
+        elif call == "read":
+            objects.read(OWNER, "personal", DIGEST)
+        else:
+            objects.delete(OWNER, "personal", DIGEST, ".txt")
+    assert (caught.value.step, caught.value.status) == (step, status)
+
+
+def test_store_failure_logs_carry_only_fixed_codes(capsys: pytest.CaptureFixture[str]) -> None:
+    log_store_failure("save", BillObjectError("x", "write", 403))
+    log_store_failure("read", OSError(str(OWNER)))
+    log_store_failure("save", BillObjectError("x", "write", 99999))
+    log_store_failure("save", BillObjectError(str(OWNER), str(OWNER), 403))
+    log_store_failure(str(OWNER), BillObjectError("x", "write", 403))
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    event = {"component": "bill_store", "event": "store_failed"}
+    assert lines == [
+        {**event, "action": "save", "step": "write", "status": 403},
+        {**event, "action": "read", "step": "local"},
+        {**event, "action": "save", "step": "write"},
+    ]
 
 
 def test_network_failure_is_an_object_error() -> None:

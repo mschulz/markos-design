@@ -62,7 +62,9 @@ Owner decisions, 2026-11-27:
 1. **Spaces:** create a private bucket in `syd1`. Turn off the CDN and file listing.
 2. **Spaces key:** create a **Limited access** key for that bucket, with
    **Read/Write/Delete**. A read-only key lets bills load, but **Save bill** fails
-   with "The service is unavailable". Copy the ID and the secret before you leave the
+   with "The service is unavailable". The gateway log then shows
+   `"event": "store_failed", "action": "save", "step": "write", "status": 403`
+   (`$C logs gateway | grep store_failed`). Copy the ID and the secret before you leave the
    page: the secret is shown only once. Keep the key pair for step 6.
 3. **VM:** create a Droplet in `syd1`: Ubuntu 24.04, 2 vCPU / 4 GiB, with your SSH key.
    Turn on monitoring.
