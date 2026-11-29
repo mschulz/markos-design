@@ -1,5 +1,9 @@
 # Changelog
 
+- **M2-E6 production mail runbook.** `docs/m2-e-mail-runbook.md` sets up the mail Google
+  Cloud project, the OAuth client, Pub/Sub with a dead-letter topic, the Gmail filters and
+  the first connect. `CLAUDE.md` and `docs/decisions.md` now allow one read-only Gmail
+  mailbox in production.
 - **M2-E5 production mail code (mail off by default).** `compose.production-mail.yml` adds the
   mail process and the gateway's mail secrets. An optional `mail` section in `site.json` makes
   provisioning write the mail configs and the `control-mail` service identity. `configs` now

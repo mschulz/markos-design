@@ -45,7 +45,7 @@ Each step is one PR, reviewed and merged separately. Tests never call Google.
    - **Provisioning:** `site.json` takes an optional `mail` section (`enabled`, client ID, topic, push account). `enabled` defaults to false. When it is true, `configs` writes `mail.json` and a gateway config with mail on, with the public key from `mail-token-key`. `database` adds the `control-mail` service identity, as the fixture process does (publish and ingest mail). With no section, the configs stay as today.
    - **Configs are rewritten when they change.** They hold no secret and come from `site.json` alone, so `configs` replaces a changed file atomically. Secrets are still never overwritten.
    - **CI:** the production boot job runs twice, with mail off and with mail on. The mail-on run checks that every service is healthy, that the Mail routes answer 401 without a session or push token, and that only the mail process holds `mail-token-key`. A unit test checks that the mail pass makes no Google client while no mailbox is due.
-3. **M2-E6 runbook.** Steps for the mail project, OAuth client, topic, push subscription, dead-letter topic and secrets. Then `provision.sh` with mail on, the Gmail filters and the first connect, with the checks from gate item 10.
+3. **M2-E6 runbook:** [m2-e-mail-runbook.md](m2-e-mail-runbook.md). Steps for the mail project, OAuth client, topic, push subscription, dead-letter topic and secrets. Then `provision.sh` with mail on, the Gmail filters and the first connect, with the checks from gate item 10.
 
 ## Rule change
 
