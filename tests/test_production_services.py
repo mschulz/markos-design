@@ -320,3 +320,13 @@ def test_production_pages_drop_the_demo_labels(production_routes: bool) -> None:
     demo = (b"Demo workspace", b"demo workspace", b"Demo only", b"bill-text preview")
     assert any(text in page for text in demo) != production_routes
     assert (b"Sign in to MarkOS." in page) == production_routes
+
+
+def test_failure_logs_carry_only_fixed_reasons(capsys: pytest.CaptureFixture[str]) -> None:
+    from markos_runtime.control.conversation import log_failures
+
+    log_failures({"timeout": 2, "secret text": 1, "authority": 0, "abandoned": True})
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines == [
+        {"component": "synthetic_control", "event": "chat_failed", "reason": "timeout", "count": 2}
+    ]

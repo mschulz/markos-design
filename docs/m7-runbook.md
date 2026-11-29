@@ -257,6 +257,28 @@ after the backup stay deleted:
 Data written after the backup is lost. This step only makes sure that deleted
 bills and mail records stay deleted.
 
+## 11. Update to a release with a new migration
+
+The gateway and the issuer check that the database has every migration of their
+image. Apply the migration before you restart them:
+
+1. Pull and build, as in step 4.4:
+
+   ```console
+   git pull && export MARKOS_IMAGE_TAG=$(git rev-parse --short HEAD)
+   sudo -E $C build gateway
+   ```
+
+2. Store the Supabase administrator connection again, as in step 6.4.
+3. Apply the migrations. This is safe to rerun:
+
+   ```console
+   sudo -E infrastructure/provision.sh database
+   ```
+
+4. Delete the administrator connection, as in step 6.7.
+5. Start the new release, as in step 7.
+
 ## Verified on the first run
 
 Checked on 2026-11-29:
