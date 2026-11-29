@@ -147,3 +147,18 @@ def test_local_delete_erases_one_original_and_frees_quota(tmp_path: Path) -> Non
             objects.delete(OWNER, "personal", *bad)
     for number in range(100):
         objects.put(OWNER, "personal", str(number).encode())
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["How much is due?", "What's due?", "What’s the amount due?", "what do I owe", "Total due"],
+)
+def test_due_wordings_answer_the_amount(question: str) -> None:
+    result = answer(extract(SAMPLE), question)
+    assert result["answer"] == "Amount due: 148.50 AUD."
+    assert result["citations"] == [{"line": 9, "quote": "Amount due: $148.50"}]
+
+
+@pytest.mark.parametrize("question", ["When is this bill due?", "When is it due?", "Is it due?"])
+def test_due_date_and_vague_due_questions_do_not_give_the_amount(question: str) -> None:
+    assert "148.50" not in str(answer(extract(SAMPLE), question)["answer"])

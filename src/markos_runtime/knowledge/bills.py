@@ -226,10 +226,24 @@ def extract(text: str) -> BillFacts:
 
 
 def answer(report: BillFacts, question: str) -> dict[str, object]:
-    q = " ".join(question.lower().strip().rstrip("?.!").split())
+    q = " ".join(question.lower().replace("’", "'").strip().rstrip("?.!").split())
+    q = q.replace("what's", "what is")
+    owed = ["total_due", "total_owed"]
     questions = {
-        "how much do i owe": ["total_due", "total_owed"],
-        "what is the amount due": ["total_due", "total_owed"],
+        "how much do i owe": owed,
+        "what is the amount due": owed,
+        # Exact wordings of the amount question. "When is this bill due" stays the date.
+        "how much is due": owed,
+        "how much is owing": owed,
+        "how much do i have to pay": owed,
+        "how much do i need to pay": owed,
+        "what do i owe": owed,
+        "what is due": owed,
+        "what is owing": owed,
+        "what is the total due": owed,
+        "what is the total amount due": owed,
+        "amount due": owed,
+        "total due": owed,
         "how much electricity did i use": ["usage_kwh"],
         "what dates does this bill cover": ["period"],
         "when is this bill due": ["due_date"],
