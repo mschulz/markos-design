@@ -1,6 +1,7 @@
 """Fixed synthetic conversation executor. No model, tool, file, shell or provider adapter."""
 
 import asyncio
+import json
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -11,6 +12,20 @@ from markos_runtime.store.database import DurableStore, StorageError
 
 if TYPE_CHECKING:
     from markos_runtime.api.identity import FixtureIssuer
+
+
+# The terminal reasons end_chat accepts. Only these fixed codes are logged.
+FAILURE_REASONS = frozenset(
+    {"authority", "cancelled", "execution", "timeout", "dependency", "abandoned"}
+)
+
+
+def log_failures(ended: dict[str, int]) -> None:
+    # Fixed reason codes and counts only; never identifiers, subjects or message content.
+    for reason, count in sorted(ended.items()):
+        if reason in FAILURE_REASONS and type(count) is int and 0 < count <= 100:
+            event = {"component": "synthetic_control", "event": "chat_failed"}
+            print(json.dumps({**event, "reason": reason, "count": count}), flush=True)
 
 
 @dataclass(frozen=True)
@@ -73,6 +88,10 @@ class ConversationWorker:
         row = await self._call(self.claim_function, self.executor_id, lease_seconds)
         if row is None:
             return None
+        if isinstance(row.get("ended"), dict):
+            log_failures(row["ended"])
+        if "task_id" not in row:
+            return None
         return ChatClaim(
             UUID(row["task_id"]),
             UUID(row["event_id"]),
@@ -89,7 +108,7 @@ class ConversationWorker:
     async def finish(
         self, claim: ChatClaim, reply: str | None, *, failure: str | None = None
     ) -> bool:
-        return bool(
+        finished = bool(
             await self._call(
                 "finish_chat",
                 claim.task_id,
@@ -100,6 +119,9 @@ class ConversationWorker:
                 failure,
             )
         )
+        if finished and failure is not None:
+            log_failures({failure: 1})
+        return finished
 
     async def _current(self, claim: ChatClaim) -> bool:
         lease = await self._call("chat_auth_claim")

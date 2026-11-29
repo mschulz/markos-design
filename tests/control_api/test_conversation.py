@@ -237,6 +237,37 @@ def test_admission_rollback_includes_every_durable_record(
     asyncio.run(scenario_api(conversation, action))
 
 
+def test_claim_logs_the_runs_it_ends(
+    conversation: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def action(
+        client: Client, issuer: FixtureIssuer, store: HarnessStore, conv: UUID, ctx: SessionContext
+    ) -> None:
+        first = await admit(client, conv)
+        await handoff(conversation, first)
+        await store.revoke_session(ctx)
+        capsys.readouterr()
+        async with DurableStore.connect(conversation["chatworker"]) as target:
+            worker = ConversationWorker(target, issuer, confirm_synthetic=True)
+            # The claim itself ends the stale run, then reports it once, by reason only.
+            assert await worker.claim() is None
+            assert await worker.claim() is None
+        lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+        assert lines == [
+            {
+                "component": "synthetic_control",
+                "event": "chat_failed",
+                "reason": "authority",
+                "count": 1,
+            }
+        ]
+        assert rows(conversation, "SELECT state, reason FROM markos_control.chat_runs") == [
+            ("failed", "authority")
+        ]
+
+    asyncio.run(scenario_api(conversation, action))
+
+
 @pytest.mark.parametrize(
     "change",
     ["membership", "disabled-principal", "session", "provider", "agent", "config", "restore"],

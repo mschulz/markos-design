@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 — M7-M chat failure logs
+
+- The worker logs each failed chat run as one JSON line with a fixed reason code and a count, for example `{"event": "chat_failed", "reason": "authority", "count": 1}`. Lines carry no identifiers or message content.
+- Migration `0028` wraps `claim_chat`. The claim now reports the runs it ended itself, such as stale authority or three used attempts, so those are logged too. Before, they failed without a trace outside the database.
+- `CLAUDE.md`: the next migration is `0029`.
+
 ## 2026-11-29 — M7-L production pages drop the demo labels
 
 - In production, the web app no longer shows the "Demo workspace" badge or the demo and preview footers. The sign-in page says "Sign in to MarkOS.", and the footer reminds you to check figures against the original bill. Synthetic and preview pages are unchanged.
