@@ -1,5 +1,8 @@
 # Changelog
 
+- **Mail pass failure log.** The mail process writes one JSON line per failed pass
+  (`"event": "pass_failed"`), with fixed codes for the error kind, the Gmail operation and
+  the HTTP status. It never logs tokens, label IDs or mail. Runbook step 8.1 uses it.
 - **M2-E6 production mail runbook.** `docs/m2-e-mail-runbook.md` sets up the mail Google
   Cloud project, the OAuth client, Pub/Sub with a dead-letter topic, the Gmail filters and
   the first connect. `CLAUDE.md` and `docs/decisions.md` now allow one read-only Gmail

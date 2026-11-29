@@ -175,20 +175,22 @@ M7 step 4.
 ## 8. Gmail checks (gate item 10)
 
 1. The message-part selector. If Gmail refused it, the mail pass fails and nothing is
-   imported. The mail process writes no log line for this. It counts each failed pass
-   as a fault in its health metrics. Print them:
+   imported. Each failed pass writes one log line. This should print nothing:
 
    ```console
-   M="import urllib.request as u; print(u.urlopen('http://127.0.0.1:8780/metrics').read())"
-   sudo -E $C exec mail /opt/runtime/.venv/bin/python -c "$M"
+   sudo -E $C logs mail | grep pass_failed
    ```
 
-   `faults` should be `0`, and `passes` should grow between two runs.
+   A refused selector would show as
+   `{"component": "mail", "event": "pass_failed", "error": "google", "operation": "message", "status": 400}`.
+   The line holds only fixed codes and the HTTP status, never tokens, label IDs or
+   mail. `"error": "google_revoked"` means the Google access was revoked: connect
+   again from the Mail page.
 
 2. Open **Electricity bills**. An imported bill should show its figures and answer
    "How much is due?" with a citation.
 
-Send Claude the Mail page and the output of step 8.1. The metrics hold only counts.
+Send Claude the Mail page and the output of step 8.1.
 
 ## 9. Regular checks
 
