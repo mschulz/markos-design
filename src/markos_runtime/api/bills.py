@@ -23,7 +23,7 @@ from markos_runtime.knowledge.bills import (
 from markos_runtime.knowledge.corrections import CorrectionRequest, effective, normalise
 from markos_runtime.knowledge.history import answer as history_answer
 from markos_runtime.knowledge.history import history, row
-from markos_runtime.knowledge.objects import BillObjectError, BillStore
+from markos_runtime.knowledge.objects import BillObjectError, BillStore, log_store_failure
 from markos_runtime.knowledge.pdf import PdfError, read_pages
 from markos_runtime.knowledge.profiles import PDF_PROFILES
 
@@ -90,7 +90,8 @@ class BillRoutes:
                 digest = await asyncio.to_thread(
                     self.objects.put, owner, domain, value.text.encode()
                 )
-            except (BillObjectError, OSError):
+            except (BillObjectError, OSError) as error:
+                log_store_failure("save", error)
                 raise ApiFault("bill-source-unavailable", 503) from None
             result = await api.store._call(
                 "save_bill",
@@ -132,7 +133,8 @@ class BillRoutes:
             original = await asyncio.to_thread(
                 self.objects.read, owner, domain, bill.source_sha256, ".pdf" if pdf else ".txt"
             )
-        except (BillObjectError, OSError):
+        except (BillObjectError, OSError) as error:
+            log_store_failure("read", error)
             raise ApiFault("bill-source-unavailable", 503) from None
         pages: list[str] = []
         if pdf:
@@ -208,7 +210,8 @@ class BillRoutes:
                 await asyncio.to_thread(
                     self.objects.delete, owner, domain, item["source_sha256"], item["suffix"]
                 )
-            except (BillObjectError, OSError):
+            except (BillObjectError, OSError) as error:
+                log_store_failure("erase", error)
                 # The bill is gone. Its original stays listed as pending until a retry erases it.
                 raise ApiFault("bill-erasure-pending", 503) from None
             await store._call(
@@ -235,7 +238,8 @@ class BillRoutes:
                     self.objects.read, owner, domain, bill.source_sha256, suffix
                 )
                 view: BillFacts | None = effective(bill.report, bill.corrections)
-            except (BillObjectError, OSError):
+            except (BillObjectError, OSError) as error:
+                log_store_failure("history", error)
                 view = None
             rows.append(row(bill.bill_id, bill.name, view))
         return history(rows)
@@ -262,7 +266,8 @@ class BillRoutes:
         report: BillFacts = profile[1](pages, hashlib.sha256(body).hexdigest())
         try:
             digest = await asyncio.to_thread(self.objects.put, owner, domain, body, ".pdf")
-        except (BillObjectError, OSError):
+        except (BillObjectError, OSError) as error:
+            log_store_failure("save", error)
             raise ApiFault("bill-source-unavailable", 503) from None
         result = await api.store._call(
             "save_bill",

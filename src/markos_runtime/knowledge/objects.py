@@ -2,6 +2,7 @@
 
 import fcntl
 import hashlib
+import json
 import os
 import re
 import stat
@@ -16,8 +17,31 @@ from markos_runtime.knowledge.pdf import MAX_PDF_BYTES
 LIMITS = {".txt": MAX_TEXT_BYTES, ".pdf": MAX_PDF_BYTES}
 
 
+# Fixed codes for where a bill store call failed. Only these are logged.
+STORE_STEPS = frozenset(
+    {"network", "read", "write", "delete", "integrity", "missing", "tombstone", "local"}
+)
+STORE_ACTIONS = frozenset({"save", "read", "erase", "history", "mail-erase"})
+
+
 class BillObjectError(ValueError):
-    pass
+    def __init__(self, message: str, step: str = "local", status: int | None = None) -> None:
+        super().__init__(message)
+        self.step = step
+        self.status = status
+
+
+def log_store_failure(action: str, error: Exception) -> None:
+    """One JSON line with fixed codes and the HTTP status; never keys, IDs or content."""
+    step = getattr(error, "step", "local")
+    status = getattr(error, "status", None)
+    if action not in STORE_ACTIONS or step not in STORE_STEPS:
+        return
+    event: dict[str, object] = {"component": "bill_store", "event": "store_failed"}
+    event |= {"action": action, "step": step}
+    if type(status) is int and 100 <= status <= 599:
+        event["status"] = status
+    print(json.dumps(event), flush=True)
 
 
 class BillStorageFull(BillObjectError):

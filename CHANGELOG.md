@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 — M7-P name the failed bill-store step
+
+- A bill-store failure used to reach the logs as nothing, and the client saw only "The service is unavailable". The gateway now logs one line per failure, for example `{"component": "bill_store", "event": "store_failed", "action": "save", "step": "write", "status": 403}`. Actions, steps and the HTTP status are fixed codes. The line never carries keys, owner IDs, digests or bill content. The client response is unchanged. Runbook step 3.2 shows the line a read-only Spaces key produces.
+
 ## 2026-11-29 — M7-O amount-due wordings in bill questions
 
 - The bill question box now answers the amount due for more exact wordings, such as "How much is due?", "What's due?", "What do I owe?" and "Total due". Matching stays an exact lookup after case, spacing and end punctuation are removed, so answers stay deterministic and cited. "When is this bill due?" still gives the due date, and vague questions such as "When is it due?" still get the explicit limitation.

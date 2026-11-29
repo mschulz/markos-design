@@ -145,7 +145,7 @@ class SpacesObjects:
         try:
             return self.http.send(built, stream=True)
         except httpx2.HTTPError as error:
-            raise BillObjectError("bill object store unavailable") from error
+            raise BillObjectError("bill object store unavailable", "network") from error
 
     def fetch(self, path: str, limit: int) -> bytes | None:
         """Return the object body, or None when it does not exist."""
@@ -155,18 +155,18 @@ class SpacesObjects:
             if status == 404:
                 return None
             if status != 200:
-                raise BillObjectError("bill object store refused the read")
+                raise BillObjectError("bill object store refused the read", "read", status)
             body = b""
             for chunk in response.iter_bytes():
                 body += chunk
                 if len(body) > limit:
                     break
         except httpx2.HTTPError as error:
-            raise BillObjectError("bill object store unavailable") from error
+            raise BillObjectError("bill object store unavailable", "network") from error
         finally:
             response.close()
         if not 0 < len(body) <= limit:
-            raise BillObjectError("invalid bill original")
+            raise BillObjectError("invalid bill original", "integrity")
         return body
 
     def put(self, owner: UUID, domain: str, body: bytes, suffix: str = ".txt") -> str:
@@ -177,20 +177,24 @@ class SpacesObjects:
         existing = self.fetch(path, LIMITS[suffix])
         if existing is not None:
             if existing != body:
-                raise BillObjectError("bill original integrity check failed")
+                raise BillObjectError("bill original integrity check failed", "integrity")
             return digest
         # The signed payload hash makes the store reject a body changed in transit.
         response = self.request("PUT", path, body)
         response.close()
         if response.status_code != 200:
-            raise BillObjectError("bill object store refused the write")
+            raise BillObjectError(
+                "bill object store refused the write", "write", response.status_code
+            )
         return digest
 
     def delete(self, owner: UUID, domain: str, digest: str, suffix: str) -> None:
         response = self.request("DELETE", self.key(owner, domain, digest, suffix))
         response.close()
         if response.status_code not in {200, 204, 404}:
-            raise BillObjectError("bill object store refused the delete")
+            raise BillObjectError(
+                "bill object store refused the delete", "delete", response.status_code
+            )
 
     def log_tombstone(self, owner: UUID, domain: str, name: str, body: bytes) -> None:
         """Write one deletion record outside the database, so a restore can reapply it."""
@@ -198,7 +202,9 @@ class SpacesObjects:
         response = self.request("PUT", path, body)
         response.close()
         if response.status_code != 200:
-            raise BillObjectError("tombstone log refused the write")
+            raise BillObjectError(
+                "tombstone log refused the write", "tombstone", response.status_code
+            )
 
     def tombstones(self) -> list[bytes]:
         """Every logged deletion record. Fails rather than return a partial list."""
@@ -229,7 +235,7 @@ class SpacesObjects:
         path = self.key(owner, domain, digest, suffix)
         body = self.fetch(path, LIMITS[suffix])
         if body is None:
-            raise BillObjectError("bill original missing")
+            raise BillObjectError("bill original missing", "missing")
         if hashlib.sha256(body).hexdigest() != digest:
-            raise BillObjectError("bill original integrity check failed")
+            raise BillObjectError("bill original integrity check failed", "integrity")
         return body

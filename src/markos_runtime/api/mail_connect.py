@@ -24,7 +24,7 @@ from markos_runtime.api.identity import TOKEN_PATTERN, IdentityDenied, challenge
 from markos_runtime.contracts.base import Domain
 from markos_runtime.contracts.control import ControlValue
 from markos_runtime.control.store import ControlConflict, ControlDenied
-from markos_runtime.knowledge.objects import BillObjectError
+from markos_runtime.knowledge.objects import BillObjectError, log_store_failure
 from markos_runtime.mail.gmail import ConsentDenied, Grant
 from markos_runtime.mail.optin import MailboxView, MailOptIn
 from markos_runtime.mail.sealing import SealError, seal
@@ -131,7 +131,8 @@ class MailConnect:
                         "mail-" + record[1],
                         json.dumps(entry, sort_keys=True).encode(),
                     )
-                except (BillObjectError, OSError):
+                except (BillObjectError, OSError) as error:
+                    log_store_failure("mail-erase", error)
                     # The record is gone. Deleting it again retries the log write.
                     raise ApiFault("mail-tombstone-pending", 503) from None
             return JSONResponse(result)
