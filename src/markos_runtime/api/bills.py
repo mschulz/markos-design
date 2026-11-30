@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import re
+import time
 from typing import Any
 from uuid import UUID
 
@@ -29,6 +30,19 @@ from markos_runtime.knowledge.profiles import PDF_PROFILES
 
 PDF_PATH = "/api/v1/bills/pdf"
 HISTORY_PATH = "/api/v1/bills/history"
+
+
+def log_read_timing(started: float, fetched: float, size: int, pages: int) -> None:
+    """One JSON line of durations and sizes for a bill read; never IDs, names or content."""
+    event = {
+        "component": "bills",
+        "event": "bill_read",
+        "fetch_ms": round((fetched - started) * 1000),
+        "parse_ms": round((time.monotonic() - fetched) * 1000),
+        "kb": size // 1024,
+        "pages": pages,
+    }
+    print(json.dumps(event), flush=True)
 
 
 def present(record: dict[str, Any]) -> dict[str, Any]:
@@ -129,6 +143,7 @@ class BillRoutes:
         bill = BillRecord.from_wire(json.dumps(record).encode())
         # Every result verifies the original; corrupt/missing evidence cannot produce an answer.
         pdf = bill.report.extractor in PDF_PROFILES
+        started = time.monotonic()
         try:
             original = await asyncio.to_thread(
                 self.objects.read, owner, domain, bill.source_sha256, ".pdf" if pdf else ".txt"
@@ -136,12 +151,15 @@ class BillRoutes:
         except (BillObjectError, OSError) as error:
             log_store_failure("read", error)
             raise ApiFault("bill-source-unavailable", 503) from None
+        fetched = time.monotonic()
         pages: list[str] = []
         if pdf:
             try:
                 pages = await read_pages(original)
             except PdfError:
+                log_read_timing(started, fetched, len(original), 0)
                 raise ApiFault("bill-evidence-unavailable", 503) from None
+        log_read_timing(started, fetched, len(original), len(pages))
         current = (
             PDF_PROFILES[bill.report.extractor][1](pages, bill.source_sha256)
             if pdf
