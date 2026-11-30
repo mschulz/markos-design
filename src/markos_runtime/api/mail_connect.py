@@ -32,6 +32,8 @@ from markos_runtime.mail.sealing import SealError, seal
 MAIL_PATH = "/api/v1/mail"
 RECORDS_PATH = MAIL_PATH + "/records"
 CALLBACK_PATH = "/api/v1/mail/callback"
+# Google adds authuser, prompt, hd and iss to real redirects, as on the sign-in callback.
+CALLBACK_PARAMS = {"state", "code", "error", "scope", "authuser", "prompt", "hd", "iss"}
 MAIL_FLOW_COOKIE = "__Host-markos-mail-flow"
 FLOW_SECONDS = 600
 LABEL = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -200,7 +202,7 @@ class MailConnect:
     async def _finish(self, api: Any, request: Any) -> str:
         pairs = request.query_params.multi_items()
         params = dict(pairs)
-        if len(pairs) != len(params) or set(params) - {"state", "code", "error", "scope"}:
+        if len(pairs) != len(params) or set(params) - CALLBACK_PARAMS:
             return "failed"
         ctx, binding, _ = await api.authenticate(request)
         try:
