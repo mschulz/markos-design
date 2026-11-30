@@ -417,7 +417,7 @@ def test_open_page_renews_its_session_until_two_hours_without_use(
                 await page.clock.fast_forward("04:30")
                 await page.wait_for_timeout(50)
             assert len(renewals) == stopped
-            await page.get_by_role("link", name="Electricity bills", exact=True).click()
+            await page.keyboard.press("Shift")
             await page.clock.fast_forward("04:30")
             await until(lambda: len(renewals) > stopped)
 
