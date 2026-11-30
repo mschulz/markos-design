@@ -14,6 +14,7 @@ import pytest
 httpx2 = pytest.importorskip("httpx2")
 pytest.importorskip("cryptography")
 
+import markos_runtime.mail.google as google_module  # noqa: E402
 from markos_runtime.mail.gmail import (  # noqa: E402
     Attachment,
     ConsentDenied,
@@ -43,6 +44,12 @@ OAUTH = OAuthClient("client-id.apps.googleusercontent.test", "client-secret-valu
 NESTED = Attachment("1.2", "ANGjdJ_nested", "application/pdf", 4096)
 
 
+@pytest.fixture(autouse=True)
+def no_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(google_module, "CALL_GAP_SECONDS", 0.0)
+    monkeypatch.setattr(google_module, "RATE_LIMIT_WAITS", (0.0, 0.0, 0.0, 0.0))
+
+
 def run[T](work: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(work)
 
@@ -59,6 +66,7 @@ class FakeGoogle:
         self.revoked: list[str] = []
         self.scope = SCOPE
         self.fail: dict[str, int] = {}
+        self.rate_limited: dict[str, int] = {}
         self.expire_access_once = False
         self.oversize = False
         self.watch_bodies: list[dict[str, Any]] = []
@@ -86,6 +94,10 @@ class FakeGoogle:
         name = url.path.rsplit("/", 1)[-1]
         if name in self.fail:
             return httpx2.Response(self.fail[name], json={"error": "failed"})
+        if self.rate_limited.get(name, 0) > 0:
+            self.rate_limited[name] -= 1
+            limited = {"errors": [{"reason": "rateLimitExceeded"}], "status": "PERMISSION_DENIED"}
+            return httpx2.Response(403, json={"error": limited})
         if url.netloc == "oauth2.googleapis.com":
             form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
             return self.token(form) if url.path == "/token" else self.revoke(form)
@@ -422,3 +434,33 @@ def test_google_failures_name_no_secret() -> None:
     text = str(error.value)
     assert text == "profile: HTTP 500"
     assert all(secret not in text for secret in ("1//", "ya29.", OAUTH.client_secret))
+
+
+def test_a_rate_limited_call_is_retried_after_a_wait() -> None:
+    gmail = FakeGmail()
+    google = FakeGoogle(gmail)
+    google.rate_limited["profile"] = 4
+    assert with_client(google, lambda c: c.current_history_id()) == gmail.history_id
+    assert len([r for r in google.requests if r.url.path.endswith("/profile")]) == 5
+
+
+def test_a_call_still_rate_limited_after_every_wait_fails_with_the_reason() -> None:
+    google = FakeGoogle(FakeGmail())
+    google.rate_limited["profile"] = 5
+    with pytest.raises(GoogleError, match="^profile: HTTP 403$") as caught:
+        with_client(google, lambda c: c.current_history_id())
+    assert caught.value.google_reason == "rateLimitExceeded"
+
+
+def test_gmail_calls_are_spaced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(google_module, "CALL_GAP_SECONDS", 0.05)
+    google = FakeGoogle(FakeGmail())
+
+    async def three(client: GoogleGmail) -> float:
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        for _ in range(3):
+            await client.current_history_id()
+        return loop.time() - start
+
+    assert with_client(google, three) >= 0.1
