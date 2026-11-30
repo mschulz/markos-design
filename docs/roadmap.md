@@ -26,7 +26,15 @@ Use `markos-design` for code, tests, infrastructure and docs together. Leave `ma
 
 The runtime (`src/markos_runtime/`) is a separate project with its own lock and tests. The first gate forbids imports/dependencies on the old package, DuckDB or note-tree configuration. No bulk deletion or code relocation occurs in this documentation PR.
 
-## Lean Knowledge Base priority — 2026-11-26
+## Current status — 2026-12-01
+
+- **Live in production:** K1 bill knowledge (text and PDF bills, page citations, corrections, history, deletion), M2 Gmail bill import from one label, and the M7 production profile (DigitalOcean Droplet, Google sign-in, Supabase PostgreSQL, Spaces, Caddy HTTPS).
+- **Next: operations hardening,** owner decision 2026-12-01:
+  1. A backup of bill originals. They are in Spaces with no copy ([m7-runbook.md](m7-runbook.md)), while Supabase keeps 7 daily database backups.
+  2. Alerts for failures that today show only in logs, such as a failing mail pass or revoked Gmail access.
+- **After that:** M4 electricity history and reports, then M3 classification. M3 adds little while MarkOS reads only the electricity label.
+
+## Lean Knowledge Base priority — 2026-11-26 (historical)
 
 M0 and the local M1 sample-data control preview are implemented; full production/operational closeout remains open. PRs #26–#28 are merged. The owner has prioritized a useful electricity-bill Knowledge Base MVP over further manual approval-screen testing and over building every ingestion/classification layer first.
 
@@ -38,8 +46,8 @@ M0 and the local M1 sample-data control preview are implemented; full production
 |---|---|---|
 | M0 Foundation | Independent contracts/config, PostgreSQL events/outbox/inbox/tasks, RabbitMQ transport, leases/schedules, replay and lifecycle | Synthetic durable workflow survives duplicate delivery, lost confirms, restarts, broker loss and missed schedules; isolated roles deny cross-owner/domain access |
 | M1 Control plane | Authenticated shared gateway, minimal web chat, registry/config/activity, common CLI API | Converse with synthetic agent; inspect health; enforce scopes and approval lifecycle |
-| K1 Lean bill knowledge — next | Bill text/sample → original source → extracted figures → cited answers; then PDF input and correction/history | K1-A: save/reopen/deduplicate; source-line answers; honest missing/conflicting fields; scoped access; narrow-screen journey. PDF/OCR, real bills and hosted recovery remain later gates. |
-| M2 Gmail — after K1 feedback; [draft plan](m2-gmail.md) | Cloud Pub/Sub ingress, watch renewal, history cursor, source storage, reconciliation | Duplicate/out-of-order mailbox notifications create one durable source/event; recover cursor gaps |
+| K1 Lean bill knowledge — live | Bill text/sample → original source → extracted figures → cited answers; then PDF input and correction/history | K1-A: save/reopen/deduplicate; source-line answers; honest missing/conflicting fields; scoped access; narrow-screen journey. PDF/OCR, real bills and hosted recovery remain later gates. |
+| M2 Gmail — live for one bill label; [plan](m2-gmail.md) | Cloud Pub/Sub ingress, watch renewal, history cursor, source storage, reconciliation | Duplicate/out-of-order mailbox notifications create one durable source/event; recover cursor gaps |
 | M3 Classification | Rules-first email routing; interchangeable Jev/LLM classifiers; authorised dispatch and durable review | Held-out comparison of rules-only, rules + Jev and rules + LLM meets agreed category targets; ambiguity, provider failures, isolation, cost/latency and decision traces verified |
 | M4 Electricity | Bill extraction, arithmetic validation, usage/export/charge history and reports | Trace every result to sample evidence; surface uncertainty without invented savings |
 | M5 Knowledge | Structured facts/entities/relationships, keyword/semantic retrieval, consolidation and optional Markdown views | Provenance, temporal updates, contradictions and domain access verified; no PARA or Markdown authority |
