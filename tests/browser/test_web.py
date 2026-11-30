@@ -412,6 +412,8 @@ def test_open_page_renews_its_session_until_two_hours_without_use(
             for _ in range(28):
                 await page.clock.fast_forward("04:30")
                 await page.wait_for_timeout(50)
+            # A renewal sent just before the 2-hour mark may still be in flight.
+            await page.wait_for_timeout(1000)
             stopped = len(renewals)
             for _ in range(3):
                 await page.clock.fast_forward("04:30")
