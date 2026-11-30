@@ -1,5 +1,9 @@
 # Changelog
 
+- **Gmail rate limit.** The Gmail client now spaces its calls at least 0.25 seconds apart.
+  A call that Gmail refuses with `rateLimitExceeded` or HTTP 429 is retried after 2, 4, 8
+  and 16 seconds. Before, the first real sync hit Gmail's limit of 6,000 units per user per
+  minute and failed on every pass.
 - **Google reason in the mail log.** A failed Gmail call now logs Google's error reason,
   such as `rateLimitExceeded`, next to the HTTP status. Only codes from a fixed list are
   logged.

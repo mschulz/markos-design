@@ -7,6 +7,7 @@ Errors never hold a token, a code, a mail body or a response body: only the oper
 Message reads use a partial-response selector, so Gmail never sends body data or file names.
 """
 
+import asyncio
 import base64
 import binascii
 import json
@@ -43,6 +44,11 @@ SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 MAX_JSON_BYTES = 1024 * 1024
 # Base64url of the largest PDF the import accepts, plus room for the JSON around it.
 MAX_ATTACHMENT_RESPONSE = MAX_PDF_BYTES * 4 // 3 + 4096
+# Gmail allows 6,000 quota units per user per minute. One Gmail call at most every
+# 0.25 seconds keeps a sync well under that. A rate-limited call is retried after these waits.
+CALL_GAP_SECONDS = 0.25
+RATE_LIMIT_WAITS = (2.0, 4.0, 8.0, 16.0)
+RATE_LIMIT_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded"})
 PAGE_SIZE = 100
 
 _PART = "partId,mimeType,body(attachmentId,size)"
@@ -285,9 +291,17 @@ class GoogleGmail:
         self._http = http
         self._refresh = refresh_token
         self._access: str | None = None
+        self._next_call = 0.0
 
     def __repr__(self) -> str:
         return "GoogleGmail()"
+
+    async def _pace(self) -> None:
+        loop = asyncio.get_running_loop()
+        wait = self._next_call - loop.time()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        self._next_call = loop.time() + CALL_GAP_SECONDS
 
     async def _token(self) -> str:
         if self._access is not None:
@@ -324,7 +338,10 @@ class GoogleGmail:
         limit: int = MAX_JSON_BYTES,
         missing: type[Exception] | None = None,
     ) -> dict[str, Any]:
-        for attempt in (1, 2):
+        renewed = False
+        waits = iter(RATE_LIMIT_WAITS)
+        while True:
+            await self._pace()
             token = await self._token()
             status, body = await _call(
                 self._http,
@@ -336,9 +353,14 @@ class GoogleGmail:
                 json=payload,
                 headers={"Authorization": f"Bearer {token}"},
             )
-            if status == 401 and attempt == 1:
+            if status == 401 and not renewed:
                 # The access token expired early. Get a new one once.
+                renewed = True
                 self._access = None
+                continue
+            limited = status == 429 or (status == 403 and _reason(body) in RATE_LIMIT_REASONS)
+            if limited and (wait := next(waits, None)) is not None:
+                await asyncio.sleep(wait)
                 continue
             if status == 404 and missing is not None:
                 raise missing
@@ -347,7 +369,6 @@ class GoogleGmail:
                 error.google_reason = _reason(body)
                 raise error
             return body
-        raise GoogleError(f"{operation}: HTTP 401")
 
     async def current_history_id(self) -> int:
         body = await self._gmail("profile", "GET", "/profile", params={"fields": "historyId"})
