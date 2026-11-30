@@ -56,6 +56,8 @@ MESSAGE_FIELDS = f"id,threadId,historyId,internalDate,labelIds,payload({_PARTS})
 class GoogleError(Exception):
     """Google refused or did not answer. The message names only the operation and status."""
 
+    google_reason: str | None = None
+
 
 class GrantRevoked(GoogleError):
     """The refresh token no longer works: revoked, expired or deleted at Google."""
@@ -129,6 +131,20 @@ async def _call(
             raise GoogleError(f"{operation}: malformed response")
         value = {}
     return status, value
+
+
+def _reason(body: Mapping[str, Any]) -> str | None:
+    """Google's error reason code, such as rateLimitExceeded. The logger keeps only known codes."""
+    error = body.get("error")
+    if not isinstance(error, dict):
+        return None
+    errors = error.get("errors")
+    if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+        reason = errors[0].get("reason")
+        if isinstance(reason, str):
+            return reason
+    status = error.get("status")
+    return status if isinstance(status, str) else None
 
 
 def _int(value: Any, operation: str) -> int:
@@ -327,7 +343,9 @@ class GoogleGmail:
             if status == 404 and missing is not None:
                 raise missing
             if not 200 <= status < 300:
-                raise GoogleError(f"{operation}: HTTP {status}")
+                error = GoogleError(f"{operation}: HTTP {status}")
+                error.google_reason = _reason(body)
+                raise error
             return body
         raise GoogleError(f"{operation}: HTTP 401")
 

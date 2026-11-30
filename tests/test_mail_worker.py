@@ -154,3 +154,26 @@ def test_real_google_errors_match_by_name(capsys: pytest.CaptureFixture[str]) ->
     lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
     assert [x["error"] for x in lines] == ["google", "google_revoked"]
     assert lines[0]["status"] == 403
+
+
+@pytest.mark.parametrize(
+    ("body", "logged"),
+    [
+        ({"error": {"errors": [{"reason": "rateLimitExceeded"}]}}, "rateLimitExceeded"),
+        ({"error": {"status": "PERMISSION_DENIED"}}, "PERMISSION_DENIED"),
+        ({"error": {"errors": [{"reason": SECRET}]}}, None),
+        ({"error": SECRET}, None),
+        ({}, None),
+    ],
+)
+def test_google_reason_is_logged_only_when_known(
+    body: dict[str, object], logged: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    google = pytest.importorskip("markos_runtime.mail.google")
+    error = google.GoogleError("message: HTTP 403")
+    error.google_reason = google._reason(body)
+    log_pass_failure(error)
+    out = capsys.readouterr().out
+    line = json.loads(out)
+    assert line["status"] == 403 and line.get("google_reason") == logged
+    assert "secret" not in out

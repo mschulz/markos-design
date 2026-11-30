@@ -1,5 +1,8 @@
 # Changelog
 
+- **Google reason in the mail log.** A failed Gmail call now logs Google's error reason,
+  such as `rateLimitExceeded`, next to the HTTP status. Only codes from a fixed list are
+  logged.
 - **Mail pass time limit.** The mail pass now runs outside the service loop's 12-second
   limit, with its own 100-second limit inside its 2-minute lease. It keeps the health
   check live while it runs. Before, the first Gmail sync was cut off every time, silently,
