@@ -142,7 +142,7 @@ K1-C makes stored bills trustworthy over time. The owner can correct a figure wi
 
 ### Starting point
 
-- `bill_records` holds one immutable report per original (migration 0014). Every read parses the original again and checks the report. Nothing can change a stored figure.
+- `bill_records` holds one immutable report per original (migration 0014). Every read fetches the original, checks its fingerprint, runs the extractor again and checks the report. Owner decision, 2026-12-01: the gateway keeps each PDF's page text in memory by fingerprint until it restarts, so a repeat open skips only the 1–4 s PDF-to-text step. Nothing can change a stored figure.
 - Three extractors exist: `bill-text-v1` (6 facts), `amber-pdf-v1` (15) and `origin-pdf-v1` (13). They share some fact keys but not all. Amber has `charges_gst` and `credits_gst`. Origin has `gst_included` and `brought_forward`.
 - Answers come from a fixed question list, one bill at a time.
 - Money figures that fail an arithmetic check are `unreconciled`, and answers do not repeat them.

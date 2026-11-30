@@ -1,5 +1,6 @@
 """Spaces bill object adapter: SigV4 vector, in-process refusals, and a disposable SeaweedFS S3."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -182,10 +183,42 @@ def test_bill_read_timing_logs_only_durations_and_sizes(
     now = time.monotonic()
     log_read_timing(now - 3.5, now - 1.25, 300 * 1024 + 7, 4)
     (line,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert line.keys() == {"component", "event", "fetch_ms", "parse_ms", "kb", "pages"}
+    assert line.keys() == {"component", "event", "fetch_ms", "parse_ms", "kb", "pages", "cached"}
+    assert line["cached"] is False
     assert line["component"] == "bills" and line["event"] == "bill_read"
     assert 2200 <= line["fetch_ms"] <= 2300 and 1200 <= line["parse_ms"] < 2000
     assert line["kb"] == 300 and line["pages"] == 4
+
+
+def test_page_cache_reads_each_original_once_within_its_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from markos_runtime.api import bills
+
+    reads: list[bytes] = []
+
+    async def read_pages(body: bytes) -> list[str]:
+        reads.append(body)
+        return [body.decode()] * 2
+
+    monkeypatch.setattr(bills, "read_pages", read_pages)
+    cache = bills.PageCache(entries=2, chars=20)
+
+    async def scenario() -> None:
+        assert await cache.pages("a", b"aaa") == (["aaa", "aaa"], False)
+        pages, hit = await cache.pages("a", b"aaa")
+        assert (pages, hit) == (["aaa", "aaa"], True)
+        pages.append("changed")  # a caller's change never reaches the cache
+        assert await cache.pages("a", b"aaa") == (["aaa", "aaa"], True)
+        await cache.pages("b", b"bbb")
+        await cache.pages("c", b"ccc")  # over 2 entries: "a" goes
+        assert (await cache.pages("a", b"aaa"))[1] is False
+        await cache.pages("big", b"x" * 11)  # 22 characters: never kept
+        assert (await cache.pages("big", b"x" * 11))[1] is False
+        assert cache.size <= 20 and len(cache.items) <= 2
+
+    asyncio.run(scenario())
+    assert reads == [b"aaa", b"bbb", b"ccc", b"aaa", b"x" * 11, b"x" * 11]
 
 
 def test_network_failure_is_an_object_error() -> None:
