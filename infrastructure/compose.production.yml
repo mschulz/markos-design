@@ -103,6 +103,8 @@ services:
 
   gateway:
     <<: *markos
+    # A full CPU: opening a bill reads its PDF again, which took 2-4 s at 0.5.
+    cpus: 1
     volumes:
       - ${MARKOS_ETC:-/etc/markos}/config/gateway.json:/etc/markos/config.json:ro
       - ${MARKOS_ETC:-/etc/markos}/tls:/etc/markos/tls:ro

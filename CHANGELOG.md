@@ -1,5 +1,10 @@
 # Changelog
 
+## Gateway gets a full CPU
+
+- The production gateway's CPU cap is now 1 instead of 0.5. Opening a bill
+  reads its PDF again, which took 2 to 4 seconds at half a CPU.
+
 ## Bill read timing log
 
 - Opening a bill now logs one `bill_read` line with the Spaces download time,

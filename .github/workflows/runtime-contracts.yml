@@ -17,6 +17,7 @@ on:
       - 'infrastructure/compose.m0-replay-test.yml'
       - 'infrastructure/compose.m0-test.yml'
       - 'infrastructure/compose.m1-control-test.yml'
+      - 'infrastructure/compose.production*.yml'
       - '.github/workflows/runtime-contracts.yml'
   push:
     branches: [main]
@@ -36,6 +37,7 @@ on:
       - 'infrastructure/compose.m0-replay-test.yml'
       - 'infrastructure/compose.m0-test.yml'
       - 'infrastructure/compose.m1-control-test.yml'
+      - 'infrastructure/compose.production*.yml'
       - '.github/workflows/runtime-contracts.yml'
 permissions:
   contents: read
