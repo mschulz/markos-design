@@ -1,5 +1,8 @@
 # Changelog
 
+- **Gmail connect fix.** The mail callback now accepts the `authuser`, `prompt`, `hd` and
+  `iss` parameters that Google adds to real redirects. Before, the first real connect
+  failed with "Gmail could not be connected".
 - **Privacy page.** Production serves a public page at `/app/privacy`. Google needs its URL
   before the mail OAuth app can be published. It needs no sign-in, and synthetic routes
   don't serve it.

@@ -84,7 +84,9 @@ def test_administrator_connects_through_consent(
         assert params["redirect_uri"] == server["origin"] + CALLBACK_PATH
         assert params["scope"] == "https://www.googleapis.com/auth/gmail.readonly"
         state, code = fixture.approve(url)
-        assert await callback(client, state=state, code=code) == "connected"
+        # Google's real redirect carries these too.
+        google = {"authuser": "0", "prompt": "consent", "iss": "https://accounts.google.com"}
+        assert await callback(client, state=state, code=code, **google) == "connected"
         status, box = await client.call("GET", "/api/v1/mail" + SCOPE)
         assert status == 200 and box == {
             "state": "connected",
