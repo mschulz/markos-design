@@ -26,6 +26,15 @@ GOOGLE_OPERATIONS = frozenset(
 GOOGLE_REASONS = frozenset(
     {"unreachable", "malformed response", "response too large", "invalid_grant"}
 )
+# Google's own error codes. Only these are logged, so no free text from a response leaks.
+GOOGLE_API_REASONS = frozenset(
+    {"rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded"}
+    | {"limitExceeded", "insufficientPermissions", "forbidden", "accessNotConfigured"}
+    | {"domainPolicy", "failedPrecondition", "authError", "badRequest", "invalid"}
+    | {"invalidArgument", "notFound", "backendError", "PERMISSION_DENIED"}
+    | {"RESOURCE_EXHAUSTED", "INVALID_ARGUMENT", "FAILED_PRECONDITION", "UNAUTHENTICATED"}
+    | {"NOT_FOUND", "INTERNAL", "UNAVAILABLE"}
+)
 LEASE_SECONDS = 120
 
 
@@ -124,6 +133,9 @@ def log_pass_failure(error: BaseException) -> None:
             code = detail.removeprefix("HTTP ")
             if code != detail and code.isdigit() and 100 <= int(code) <= 599:
                 event["status"] = int(code)
+                reason = getattr(error, "google_reason", None)
+                if reason in GOOGLE_API_REASONS:
+                    event["google_reason"] = reason
             elif detail in GOOGLE_REASONS:
                 event["reason"] = detail
     elif isinstance(error, BillObjectError):
