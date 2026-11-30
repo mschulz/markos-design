@@ -18,16 +18,21 @@ project.
 
 1. Sign in to Google Cloud as the mailbox's own Google account. Create a new project
    for mail. Do not reuse the sign-in project `markos-516100`. Record the project ID.
-2. Link a billing account. Pub/Sub needs one.
+2. Link a billing account only if Google asks. In November 2026, enabling the APIs below
+   did not need one.
 3. Open **APIs & Services → Library**. Enable **Gmail API** and **Cloud Pub/Sub API**.
 4. Open **APIs & Services → Enabled APIs & services**. Disable every other API in the
    list. If Google refuses because Pub/Sub depends on an API, keep it and note its name.
+   Keep the **Identity and Access Management (IAM) API** enabled: step 3.5 needs it to
+   create the push service account.
 5. Open **Google Auth Platform** and click **Get started**. Set the app name
-   `MarkOS mail`. Choose the **Personal** option.
-   - Read Google's description of Personal mode first. It must say that tokens do not
-     expire after 7 days and that only your account can authorize the app.
-   - The mode cannot be changed later. If there is no Personal option, stop and tell
-     Claude.
+   `MarkOS mail`. Choose **External** (Google did not offer Personal mode in November
+   2026; see decision 9 in [the Gmail plan](m2-gmail.md)).
+   - Set the privacy policy link to `https://<domain>/app/privacy`. The page is public.
+   - Under **Audience**, click **Publish app**, so the status is **In production**. An
+     app left in **Testing** gets refresh tokens that expire after 7 days.
+   - Do not submit the app for verification. Google then shows an unverified-app
+     warning at consent (step 7.3).
 6. Under **Data access**, add one scope: `https://www.googleapis.com/auth/gmail.readonly`.
    Add no other Gmail scope.
 
@@ -132,11 +137,12 @@ M7 step 4.
 
 ## 6. Start with mail on
 
-1. From now on, every Compose command needs the mail file. Set `C` again, in every
-   new shell:
+1. From now on, every Compose command needs the mail file. Set these again in every
+   new shell. Compose needs both variables, even to read logs:
 
    ```console
-   F=infrastructure/compose.production
+   cd /opt/markos && export MARKOS_IMAGE_TAG=$(git rev-parse --short HEAD)
+   export MARKOS_DOMAIN=<domain> F=infrastructure/compose.production
    C="docker compose -f $F.yml -f $F-mail.yml"
    ```
 
@@ -149,28 +155,33 @@ M7 step 4.
    sudo -E $C up -d --wait && sudo -E $C ps
    ```
 
-3. A push without a token must get 401. This prints `401`:
+3. A push without a token must get 401. It needs a JSON body: without one, the
+   gateway answers 400 before it checks the token. This prints `401`:
 
    ```console
-   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domain>/api/v1/mail/alerts
+   U=https://<domain>/api/v1/mail/alerts
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -d '{}' $U
    ```
 
 ## 7. First connect (gate item 10, part 2)
 
 1. Open `https://<domain>`, sign in, and open **Mail**.
-2. In **Allowed Gmail label IDs**, enter the label ID from step 4.3. Click
-   **Connect Gmail**.
-3. Google asks you to allow read-only Gmail access. Check that the app name is
-   `MarkOS mail` and that it asks only to read email. Allow it.
+2. In **Allowed Gmail label IDs**, enter the label ID from step 4.3, such as
+   `Label_123`, not the label name. Enter it before you click **Connect Gmail**.
+3. Google warns that it hasn't verified the app. Click **Advanced**, then **Go to
+   MarkOS mail**. Check that the app name is `MarkOS mail` and that it asks only to
+   read email. Allow it.
 4. The Mail page should say "Gmail is connected. The first import starts shortly." It
    should list the label ID under **Allowed labels**.
 5. Reload after a minute. The page should say "Change alerts are active until …".
    This confirms the watch, and so the watch filter value `INCLUDE` (gate item 10).
-6. Under **Bill label**, choose the same label ID. Click **Save bill label** and
+6. Under **Bill label**, choose the same label ID. The form is at the bottom of the
+   page, below every mail record. Click **Save bill label** and
    confirm.
 7. Reload after a few minutes. Check the counts under **Bills from mail**, and that
    **Mail records** lists the labelled messages. Bills in **Bills to review** stay in
-   Gmail.
+   Gmail. Supplier notices, such as price changes and planned outages, are not bills.
+   They count as **unsupported** under **to review**, which is correct.
 
 ## 8. Gmail checks (gate item 10)
 
@@ -185,7 +196,8 @@ M7 step 4.
    `{"component": "mail", "event": "pass_failed", "error": "google", "operation": "message", "status": 400}`.
    The line holds only fixed codes and the HTTP status, never tokens, label IDs or
    mail. `"error": "google_revoked"` means the Google access was revoked: connect
-   again from the Mail page.
+   again from the Mail page. `"google_reason": "rateLimitExceeded"` means Gmail's
+   per-user quota was hit. MarkOS paces its calls and retries, so this should clear.
 
 2. Open **Electricity bills**. An imported bill should show its figures and answer
    "How much is due?" with a citation.

@@ -1,5 +1,13 @@
 # Changelog
 
+## Gmail setup lessons in the docs
+
+- The Gmail plan and the production mail runbook now match the real setup: an
+  External OAuth app published unverified (Personal mode was not offered), no
+  billing account needed, the IAM API kept on, the public privacy page link, a
+  401 check with a JSON body, the full shell setup for Compose commands, where
+  the bill label form is, and how notices and rate limits show up.
+
 ## Gateway gets a full CPU
 
 - The production gateway's CPU cap is now 1 instead of 0.5. Opening a bill

@@ -15,7 +15,7 @@ This plan takes the Gmail code from M2-A to M2-E3 into the M7 production profile
 
 ## Decisions
 
-1. **Separate Google Cloud project for mail.** Owner decision, 2026-11-29. Sign-in keeps its M7 project. The mail project is created while signed in as the mailbox's own Google account, in Personal mode, with only the Gmail API and Pub/Sub turned on. This keeps the restricted `gmail.readonly` scope away from sign-in.
+1. **Separate Google Cloud project for mail.** Owner decision, 2026-11-29. Sign-in keeps its M7 project. The mail project is created while signed in as the mailbox's own Google account, with only the Gmail API, Pub/Sub and the IAM API turned on. Google did not offer Personal mode, so the app is External and published unverified ([Gmail plan](m2-gmail.md), decision 9). This keeps the restricted `gmail.readonly` scope away from sign-in.
 2. **Two OAuth clients, two secrets.** The issuer keeps `google-client-secret` from the sign-in project. The gateway and the mail process get a new secret file, `mail-google-client-secret`, mounted under the same target name, `MARKOS_CONTROL_GOOGLE_CLIENT_SECRET`. Each container sees only the secret it uses. Their `google_client_id` is the mail project's client.
 3. **Label.** `Financial/Riverhills/Electricity`, as decided on 2026-11-27 (gate item 10).
 4. **Retention.** As decided on 2026-11-27 (gate item 2): email stays in Gmail, bill originals stay in MarkOS.
@@ -26,7 +26,7 @@ This plan takes the Gmail code from M2-A to M2-E3 into the M7 production profile
 |---|---|---|
 | 1. Host | The M7 Droplet. `<host>` is `https://markos.mcguyver.com`, with a Let's Encrypt certificate from Caddy. The gateway and the mail process run in the same Compose project. | Done (M7) |
 | 2. Retention | Decided. | Done |
-| 3. Project | New project, Personal mode, Gmail API and Pub/Sub only (decision 1). | M2-E6 runbook |
+| 3. Project | New project, External app published unverified, Gmail API, Pub/Sub and IAM API only (decision 1). | M2-E6 runbook |
 | 4. OAuth client | Web client in the mail project. Redirect URI `<host>/api/v1/mail/callback`. Scope `gmail.readonly` only. | M2-E6 runbook |
 | 5. Topic | One topic in the mail project. Publisher role for `gmail-api-push@system.gserviceaccount.com` on that topic only. | M2-E6 runbook |
 | 6. Push subscription | Endpoint `<host>/api/v1/mail/alerts`, OIDC, a dedicated service account with no other roles. Deadline 10 seconds, retention 7 days, expiry never. The gateway's `push_account` is that service account. The audience is the endpoint URL. | M2-E6 runbook, M2-E5 config |

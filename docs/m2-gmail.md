@@ -82,14 +82,15 @@ The owner approved these on 2026-11-26.
    - The bill folder holds at most 100 originals. The database allows 500 bills. So 100 is the limit in practice.
 
 9. **M2-E decisions,** owner, 2026-11-27:
-   - The OAuth app uses Google's **Personal mode**. It needs no verification, its refresh tokens do not expire after 7 days, and Google shows no unverified-app screen. Only the Google account that creates the project can authorize the app, and the mode cannot be changed later.
+   - Planned: the OAuth app uses Google's **Personal mode**. It needs no verification, its refresh tokens do not expire after 7 days, and Google shows no unverified-app screen.
+   - **Changed at setup, owner decision, November 2026:** Google did not offer Personal mode. The app is **External** and published (**In production**) without verification. A published app's refresh tokens do not expire after 7 days, unlike an app in Testing. Google shows an unverified-app warning at consent, which the owner accepts. The consent screen links to the public privacy page `<host>/app/privacy`.
    - M2-E is three PRs, as listed under "Delivery". The Google clients use `httpx2`, pinned in the `control` extra. Owner decision on 2026-11-27: `httpx2` replaced `httpx` because `mcp` already brings it, so MarkOS keeps one HTTP library.
 
 ## Checked against Google's documentation
 
-Checked on 2026-11-27 through search summaries of Google's pages, not by reading each page in full. The owner confirms Personal mode on Google's own page before creating the project.
+Checked on 2026-11-27 through search summaries of Google's pages, not by reading each page in full. Personal mode was not offered at setup; see decision 9.
 
-- **OAuth app mode.** `gmail.readonly` is a restricted scope. An External app in "Testing" gets refresh tokens that expire 7 days after consent. Personal mode avoids this (see decision 9). Each Google account can hold at most 100 refresh tokens for one OAuth client. A new one past that limit silently invalidates the oldest.
+- **OAuth app mode.** `gmail.readonly` is a restricted scope. An External app in "Testing" gets refresh tokens that expire 7 days after consent. Publishing the app avoids this (see decision 9). Each Google account can hold at most 100 refresh tokens for one OAuth client. A new one past that limit silently invalidates the oldest.
 - **Gmail push.** Gmail publishes as `gmail-api-push@system.gserviceaccount.com`, which needs the Pub/Sub Publisher role on the topic. Gmail sends at most one alert per second per mailbox and drops the rest. MarkOS reads changes by history ID, so a dropped alert loses nothing.
 - **Push authentication.** The endpoint must check the token's signature, `aud`, `exp`, `email` and `email_verified`. `api/mail_alerts.py` already checks all of them. If the subscription sets no audience, Google uses the endpoint URL.
 - **Acknowledgement and retention.** The acknowledgement deadline defaults to 10 seconds and can be 10 to 600 seconds. For push it is also the request timeout. Pub/Sub keeps unacknowledged alerts for 7 days by default, from 10 minutes to 31 days. A dead-letter policy allows 5 to 100 delivery attempts.
@@ -101,7 +102,7 @@ The owner approves every item before MarkOS connects to the real mailbox. `<host
 
 1. **Host.** The cloud host is chosen (an M7 decision). The gateway and the mail worker run on the same host. `<host>` has a valid certificate.
 2. **Retention.** Decided on 2026-11-27: `docs/decisions.md`, "Real data: email stays in Gmail, bill originals stay in MarkOS".
-3. **Project.** A new Google Cloud project is created while signed in as the mailbox's own Google account. The Google Auth Platform is in Personal mode. Only the Gmail API and Pub/Sub are enabled.
+3. **Project.** A new Google Cloud project is created while signed in as the mailbox's own Google account. The Google Auth Platform app is External and published (decision 9). Only the Gmail API, Pub/Sub and the IAM API are enabled.
 4. **OAuth client.** A web application client with one redirect URI, `<host>/api/v1/mail/callback`. The only Gmail scope is `gmail.readonly`.
 5. **Topic.** One Pub/Sub topic. `gmail-api-push@system.gserviceaccount.com` has the Pub/Sub Publisher role on that topic only.
 6. **Push subscription.**

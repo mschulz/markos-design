@@ -41,7 +41,7 @@ Approved by the owner on 2026-11-27. Because the Google step is in the issuer, t
 
 1. **Google tokens.** Only the issuer checks Google's RS256 ID token. The algorithm, issuer and audience come from config, never from the token.
 2. **Accepted risk.** If the Google account is compromised, an attacker can sign in until the owner removes the subject mapping or the membership. Mitigation: the Google account has 2-Step Verification.
-3. **Personal mode.** The M2-E decisions put the OAuth app in Personal mode, where only the creating account can authorize it. If sign-in uses the same Google Cloud project, only the owner can sign in. Other people with the approver or viewer role would need a second project. One project, owner-only sign-in, until a second person needs access.
+3. **Personal mode.** The M2-E decisions put the OAuth app in Personal mode, where only the creating account can authorize it. If sign-in uses the same Google Cloud project, only the owner can sign in. Other people with the approver or viewer role would need a second project. One project, owner-only sign-in, until a second person needs access. Update, November 2026: mail uses its own project, and Google did not offer Personal mode there ([Gmail plan](m2-gmail.md), decision 9).
 
 ## Delivery
 
