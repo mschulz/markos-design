@@ -398,10 +398,12 @@ def test_open_page_renews_its_session_until_two_hours_without_use(
     async def scenario() -> None:
         async with web_server(control, tmp_path) as server, browser_page(server) as page:
             renewals: list[int] = []
-            page.on(
-                "response",
-                lambda r: r.url.endswith("/api/v1/session/refresh") and renewals.append(r.status),
-            )
+
+            def seen(response: Any) -> None:
+                if response.url.endswith("/api/v1/session/refresh"):
+                    renewals.append(response.status)
+
+            page.on("response", seen)
             await page.clock.install()
             await login(page, server)
             await page.clock.fast_forward("04:30")
