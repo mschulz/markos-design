@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import time
+from collections import OrderedDict
 from typing import Any
 from uuid import UUID
 
@@ -32,7 +33,38 @@ PDF_PATH = "/api/v1/bills/pdf"
 HISTORY_PATH = "/api/v1/bills/history"
 
 
-def log_read_timing(started: float, fetched: float, size: int, pages: int) -> None:
+class PageCache:
+    """PDF page text by verified original fingerprint, in memory until the gateway restarts.
+
+    Reading a PDF takes 1-4 s. Every bill read still fetches the original, checks its fingerprint
+    and runs the extractor again on these pages. Only the PDF-to-text step is reused. Bounded by
+    entry count and total characters, least recently used first out.
+    """
+
+    def __init__(self, entries: int = 64, chars: int = 4_000_000) -> None:
+        self.entries, self.chars = entries, chars
+        self.items: OrderedDict[str, list[str]] = OrderedDict()
+        self.size = 0
+
+    async def pages(self, digest: str, original: bytes) -> tuple[list[str], bool]:
+        """The pages of a fingerprint-checked original, and whether they came from the cache."""
+        if digest in self.items:
+            self.items.move_to_end(digest)
+            return list(self.items[digest]), True
+        pages = await read_pages(original)
+        size = sum(map(len, pages))
+        if size <= self.chars:
+            self.items[digest] = list(pages)
+            self.size += size
+            while len(self.items) > self.entries or self.size > self.chars:
+                _, old = self.items.popitem(last=False)
+                self.size -= sum(map(len, old))
+        return pages, False
+
+
+def log_read_timing(
+    started: float, fetched: float, size: int, pages: int, cached: bool = False
+) -> None:
     """One JSON line of durations and sizes for a bill read; never IDs, names or content."""
     event = {
         "component": "bills",
@@ -41,6 +73,7 @@ def log_read_timing(started: float, fetched: float, size: int, pages: int) -> No
         "parse_ms": round((time.monotonic() - fetched) * 1000),
         "kb": size // 1024,
         "pages": pages,
+        "cached": cached,
     }
     print(json.dumps(event), flush=True)
 
@@ -55,6 +88,7 @@ def present(record: dict[str, Any]) -> dict[str, Any]:
 class BillRoutes:
     def __init__(self, api: Any, objects: BillStore) -> None:
         self.api, self.objects = api, objects
+        self.cache = PageCache()
 
     async def handle(self, request: Any, body: bytes) -> Any:
         from fastapi.responses import JSONResponse  # type: ignore[import-not-found]
@@ -153,13 +187,15 @@ class BillRoutes:
             raise ApiFault("bill-source-unavailable", 503) from None
         fetched = time.monotonic()
         pages: list[str] = []
+        cached = False
         if pdf:
             try:
-                pages = await read_pages(original)
+                # objects.read has checked the bytes against source_sha256.
+                pages, cached = await self.cache.pages(bill.source_sha256, original)
             except PdfError:
                 log_read_timing(started, fetched, len(original), 0)
                 raise ApiFault("bill-evidence-unavailable", 503) from None
-        log_read_timing(started, fetched, len(original), len(pages))
+        log_read_timing(started, fetched, len(original), len(pages), cached)
         current = (
             PDF_PROFILES[bill.report.extractor][1](pages, bill.source_sha256)
             if pdf

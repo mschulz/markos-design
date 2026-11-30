@@ -1,5 +1,13 @@
 # Changelog
 
+## Faster repeat bill opens
+
+- The gateway keeps each bill PDF's page text in memory, keyed by the
+  original's verified fingerprint, until it restarts. A repeat open skips the
+  1 to 4 second PDF read. Every open still fetches the original, checks its
+  fingerprint and checks the stored figures against a fresh extraction. The
+  `bill_read` log line gains `cached`.
+
 ## Gmail setup lessons in the docs
 
 - The Gmail plan and the production mail runbook now match the real setup: an
