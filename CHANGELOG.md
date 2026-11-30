@@ -1,5 +1,11 @@
 # Changelog
 
+## Bill read timing log
+
+- Opening a bill now logs one `bill_read` line with the Spaces download time,
+  the PDF read time, the PDF size and the page count. It carries no IDs, names
+  or bill content. This measures why a bill takes 10 to 15 seconds to open.
+
 - **Session renewal.** An open page now renews its session every 4 minutes until 2 hours
   pass without a click or key press. Before, every browser session ended 5 minutes after
   sign-in, because only the **Renew session** button renewed the 5-minute sign-in token.

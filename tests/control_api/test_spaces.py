@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -171,6 +172,20 @@ def test_store_failure_logs_carry_only_fixed_codes(capsys: pytest.CaptureFixture
         {**event, "action": "read", "step": "local"},
         {**event, "action": "save", "step": "write"},
     ]
+
+
+def test_bill_read_timing_logs_only_durations_and_sizes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from markos_runtime.api.bills import log_read_timing
+
+    now = time.monotonic()
+    log_read_timing(now - 3.5, now - 1.25, 300 * 1024 + 7, 4)
+    (line,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert line.keys() == {"component", "event", "fetch_ms", "parse_ms", "kb", "pages"}
+    assert line["component"] == "bills" and line["event"] == "bill_read"
+    assert 2200 <= line["fetch_ms"] <= 2300 and 1200 <= line["parse_ms"] < 2000
+    assert line["kb"] == 300 and line["pages"] == 4
 
 
 def test_network_failure_is_an_object_error() -> None:
