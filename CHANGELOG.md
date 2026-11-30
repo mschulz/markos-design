@@ -1,5 +1,9 @@
 # Changelog
 
+- **Mail pass time limit.** The mail pass now runs outside the service loop's 12-second
+  limit, with its own 100-second limit inside its 2-minute lease. It keeps the health
+  check live while it runs. Before, the first Gmail sync was cut off every time, silently,
+  and the watch never started. A pass that runs out of time now logs `"error": "timeout"`.
 - **Gmail connect fix.** The mail callback now accepts the `authuser`, `prompt`, `hd` and
   `iss` parameters that Google adds to real redirects. Before, the first real connect
   failed with "Gmail could not be connected".
