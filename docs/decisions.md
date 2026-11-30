@@ -337,6 +337,9 @@ Hidden buttons, digests and status hints confer no authority.
   verifiers. Provider tokens never reach the browser.
 - 30 min idle, 8 h absolute (refresh never extends it), 10 per principal, 100
   globally.
+- The sign-in token lasts 5 minutes. An open page renews it every 4 minutes until
+  2 hours pass without a click or key press, then lets the session end. Mark chose
+  2 hours over 30 minutes on 2026-11-30: a 5-minute session made the site unusable.
 - CLI: PKCE onboarding, opaque bearer of at most 5 min, kept in an explicit 0600
   file in a 0700 folder outside any Git checkout.
 - Tokens never go in URLs, HTML, logs, shell arguments or browser storage.

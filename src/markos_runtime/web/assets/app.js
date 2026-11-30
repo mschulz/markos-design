@@ -639,5 +639,13 @@
     const current = await api("/api/v1/me");
     if (JSON.stringify(current.memberships) !== JSON.stringify(me?.memberships)) await initialize();
   }); }, 10000);
+  // The sign-in token lasts 5 minutes. Renew it while the page is in use; stop after
+  // 2 hours without a click or key press. The server's 8-hour limit still applies.
+  let lastUse = Date.now();
+  for (const kind of ["pointerdown", "keydown"])
+    document.addEventListener(kind, () => { lastUse = Date.now(); }, {capture: true, passive: true});
+  setInterval(() => { if (me && !stopped && Date.now() - lastUse < 2 * 60 * 60 * 1000) run(async () => {
+    await api("/api/v1/session/refresh", {schema_version: 1});
+  }); }, 4 * 60 * 1000);
   run(initialize);
 })();

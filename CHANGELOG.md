@@ -1,5 +1,9 @@
 # Changelog
 
+- **Session renewal.** An open page now renews its session every 4 minutes until 2 hours
+  pass without a click or key press. Before, every browser session ended 5 minutes after
+  sign-in, because only the **Renew session** button renewed the 5-minute sign-in token.
+  The 8-hour limit is unchanged.
 - **Gmail rate limit.** The Gmail client now spaces its calls at least 0.25 seconds apart.
   A call that Gmail refuses with `rateLimitExceeded` or HTTP 429 is retried after 2, 4, 8
   and 16 seconds. Before, the first real sync hit Gmail's limit of 6,000 units per user per

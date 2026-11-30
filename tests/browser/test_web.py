@@ -382,3 +382,41 @@ def test_browser_reads_message_history_beyond_one_bounded_page(
             await expect(page.get_by_label("Message", exact=True)).to_have_count(0)
 
     asyncio.run(scenario())
+
+
+async def until(check: Any) -> None:
+    for _ in range(100):
+        if check():
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("condition not met in 5 seconds")
+
+
+def test_open_page_renews_its_session_until_two_hours_without_use(
+    control: dict[str, Any], tmp_path: Path
+) -> None:
+    async def scenario() -> None:
+        async with web_server(control, tmp_path) as server, browser_page(server) as page:
+            renewals: list[int] = []
+            page.on(
+                "response",
+                lambda r: r.url.endswith("/api/v1/session/refresh") and renewals.append(r.status),
+            )
+            await page.clock.install()
+            await login(page, server)
+            await page.clock.fast_forward("04:30")
+            await until(lambda: len(renewals) > 0)
+            assert set(renewals) == {200}
+            for _ in range(28):
+                await page.clock.fast_forward("04:30")
+                await page.wait_for_timeout(50)
+            stopped = len(renewals)
+            for _ in range(3):
+                await page.clock.fast_forward("04:30")
+                await page.wait_for_timeout(50)
+            assert len(renewals) == stopped
+            await page.get_by_role("link", name="Electricity bills", exact=True).click()
+            await page.clock.fast_forward("04:30")
+            await until(lambda: len(renewals) > stopped)
+
+    asyncio.run(scenario())
