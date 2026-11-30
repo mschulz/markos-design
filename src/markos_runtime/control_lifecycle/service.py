@@ -39,6 +39,29 @@ from markos_runtime.transport.publisher import Publisher
 
 Config = ControlServiceConfig | ProductionServiceConfig
 
+# The mail pass runs outside the 12-second loop limit, inside its own lease with a margin.
+MAIL_PASS_SECONDS = 100
+
+
+async def mail_pass(health: HealthState, access: Any, store: Any, objects: Any) -> None:
+    """One mail pass under its own time limit. Liveness is touched while it runs."""
+    from markos_runtime.mail.worker import log_pass_failure, run_once
+
+    async def beat() -> None:
+        while True:
+            await asyncio.sleep(5)
+            health.touch()
+
+    beating = asyncio.create_task(beat())
+    try:
+        async with asyncio.timeout(MAIL_PASS_SECONDS):
+            await run_once(access, store, objects)
+    except Exception as error:
+        log_pass_failure(error)
+        raise
+    finally:
+        beating.cancel()
+
 
 class ControlService:
     def __init__(self, config: Config, environ: Mapping[str, str]) -> None:
@@ -495,14 +518,6 @@ class ControlService:
                                 if not broker.connection.connected.is_set():
                                     raise StorageError("broker unavailable")
                                 await publisher.publish_once()
-                            if mail_access is not None:
-                                from markos_runtime.mail.worker import log_pass_failure, run_once
-
-                                try:
-                                    await run_once(mail_access, store, mail_objects)
-                                except Exception as error:
-                                    log_pass_failure(error)
-                                    raise
                             # Production has no tool worker, only the plain conversation worker.
                             handled = worker is not None and await worker.run_once()
                             if not handled and plain_worker:
@@ -525,6 +540,8 @@ class ControlService:
                             self.health.ready = True
                         self.health.passes += 1
                         self.health.touch()
+                    if mail_access is not None:
+                        await mail_pass(self.health, mail_access, store, mail_objects)
                     await self.pause(0.25 if worker or plain_worker or publisher else 1)
             finally:
                 self.health.ready = False

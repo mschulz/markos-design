@@ -358,3 +358,42 @@ def test_failure_logs_carry_only_fixed_reasons(capsys: pytest.CaptureFixture[str
     assert lines == [
         {"component": "synthetic_control", "event": "chat_failed", "reason": "timeout", "count": 2}
     ]
+
+
+def test_a_slow_mail_pass_stays_live_and_a_hung_one_logs_a_timeout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The first sync takes longer than the 12-second loop limit. It gets its own limit."""
+    from markos_runtime.control_lifecycle import service
+    from markos_runtime.lifecycle.health import HealthState
+    from markos_runtime.mail import worker
+
+    health = HealthState()
+    delay = {"seconds": 0.0}
+
+    async def slow(*_: Any) -> None:
+        start = health.last_progress
+        await asyncio.sleep(delay["seconds"])
+        delay["touched"] = health.last_progress > start  # type: ignore[assignment]
+
+    monkeypatch.setattr(worker, "run_once", slow)
+    monkeypatch.setattr(asyncio, "sleep", _fast_sleep(asyncio.sleep))
+    delay["seconds"] = 13.0
+    asyncio.run(service.mail_pass(health, None, None, None))
+    assert delay["touched"] is True and capsys.readouterr().out == ""
+
+    monkeypatch.setattr(service, "MAIL_PASS_SECONDS", 0.05)
+    delay["seconds"] = 100.0
+    with pytest.raises(TimeoutError):
+        asyncio.run(service.mail_pass(health, None, None, None))
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines == [{"component": "mail", "event": "pass_failed", "error": "timeout"}]
+
+
+def _fast_sleep(real: Any) -> Any:
+    """Runs sleeps 100 times faster, so a 13-second pass takes 0.13 seconds."""
+
+    async def fast(seconds: float, *args: Any) -> Any:
+        return await real(seconds / 100, *args)
+
+    return fast
