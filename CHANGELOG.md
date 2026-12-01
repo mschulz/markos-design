@@ -1,5 +1,16 @@
 # Changelog
 
+## Bill backup bucket
+
+- An optional second Spaces bucket, named under `spaces.backup` in
+  `site.json`, keeps a copy of every bill original. Saves and erasures go to
+  both buckets, and a failure in either fails the call. Bills open from the
+  main bucket only. It is off until `site.json` names the bucket.
+- `provision.sh copy-bill-originals [--check]` copies the originals that the
+  database lists, and every deletion record, to whichever bucket lacks them.
+  It checks each fingerprint first. `reapply-tombstones` now erases from both
+  buckets. Steps are in `docs/m7-runbook.md`, step 12.
+
 ## Roadmap status brought up to date
 
 - `docs/roadmap.md` and `CLAUDE.md` now say what is live (K1, M2 bill import,

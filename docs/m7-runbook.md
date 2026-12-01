@@ -236,8 +236,8 @@ there too, then delete the local file.
 ## 10. Restore the database
 
 Supabase Pro keeps 7 daily backups. Deleted rows leave Supabase's backups when the
-last backup that holds them expires, after at most 7 days. Bill originals in Spaces
-have no backup, so an erased original is gone for good.
+last backup that holds them expires, after at most 7 days. An erased bill original
+is gone for good: MarkOS erases it from the backup bucket too (step 12).
 
 Each deletion also writes a small tombstone file to Spaces, under
 `bills-tombstones/`. After a restore, replay those files, so that deletions made
@@ -250,7 +250,8 @@ after the backup stay deleted:
    ```
 
 2. In the Supabase dashboard, open **Database > Backups** and restore the backup you need.
-3. Reapply the tombstones. It prints how many it applied:
+3. Reapply the tombstones. It erases the listed originals from both buckets, and
+   prints how many it applied:
 
    ```console
    sudo -E infrastructure/provision.sh reapply-tombstones
@@ -282,6 +283,63 @@ image. Apply the migration before you restart them:
 
 4. Delete the administrator connection, as in step 6.7.
 5. Start the new release, as in step 7.
+
+## 12. Bill backup bucket
+
+A second bucket in `sgp1` keeps a copy of every bill original. MarkOS saves each new
+original to both buckets, and erases a deleted bill from both. A save fails when
+either bucket refuses it. Bills open from the `syd1` bucket only.
+
+### Turn it on
+
+1. In DigitalOcean, create a private bucket in `sgp1`. Turn off the CDN and file
+   listing.
+2. Give the existing Spaces key **Read/Write/Delete** access to the new bucket too.
+   MarkOS uses one key for both buckets. If the console can't change the key's
+   buckets, create a new **Limited access** key for both buckets. Then delete
+   `/etc/markos/secrets/spaces-access-key` and `spaces-secret-key`, and store the
+   new pair as in step 6.
+3. Add a `backup` entry to `"spaces"` in `/etc/markos/site.json`:
+
+   ```json
+   "backup": {
+     "endpoint": "https://sgp1.digitaloceanspaces.com",
+     "region": "sgp1",
+     "bucket": "<backup-bucket>"
+   }
+   ```
+
+4. Write the configs, then restart the services that store bills:
+
+   ```console
+   sudo -E infrastructure/provision.sh configs
+   sudo -E $C restart gateway mail
+   ```
+
+5. Copy the bills saved before this step. Check first, then copy:
+
+   ```console
+   sudo -E infrastructure/provision.sh copy-bill-originals --check
+   sudo -E infrastructure/provision.sh copy-bill-originals
+   ```
+
+   It prints how many originals were in both buckets, how many it copied, and how
+   many deletion records it copied. Run it again: it should copy nothing.
+
+The copy step reads the bill list from the database, so it never copies back an
+erased bill. It checks each original's fingerprint before it copies it, and it
+stops at the first original that fails. `Lost from both` above 0 means a bill whose
+original is in neither bucket. Such a bill shows "Original failed its check".
+
+### Restore after losing the `syd1` bucket
+
+Bills fail to open until the `syd1` bucket holds the originals again.
+
+1. Create a new private bucket in `syd1`, as in step 3.1, and give the key access.
+2. Put its name in `"spaces"` in `site.json`, then write the configs and restart,
+   as in "Turn it on", step 4.
+3. Run `copy-bill-originals`. It copies every original and deletion record from the
+   `sgp1` bucket.
 
 ## Verified on the first run
 

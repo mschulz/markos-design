@@ -15,7 +15,13 @@ import httpx2  # type: ignore[import-not-found,unused-ignore]
 import pytest
 
 from markos_runtime.knowledge.objects import LIMITS, BillObjectError, log_store_failure
-from markos_runtime.knowledge.spaces import EMPTY_SHA256, SpacesObjects, authorization
+from markos_runtime.knowledge.spaces import (
+    EMPTY_SHA256,
+    MirroredObjects,
+    SpacesObjects,
+    authorization,
+    copy_originals,
+)
 
 OWNER = uuid4()
 BODY = b"Synthetic bill: 412 kWh, total $123.45\n"
@@ -339,3 +345,89 @@ def test_store_delete_erases_one_original_only(s3: SpacesObjects) -> None:
         s3.read(owner, "personal", DIGEST)
     s3.delete(owner, "personal", DIGEST, ".txt")  # already erased
     assert s3.read(owner, "work", DIGEST) == BODY
+
+
+def backup_of(s3: SpacesObjects) -> SpacesObjects:
+    """A stand-in backup bucket: the same test bucket under another prefix."""
+    return SpacesObjects(s3.endpoint, s3.region, s3.bucket, s3.access_key, s3.secret_key, "backup")
+
+
+def test_mirror_saves_and_erases_in_both_and_reads_the_primary(s3: SpacesObjects) -> None:
+    backup = backup_of(s3)
+    mirror = MirroredObjects(s3, backup)
+    owner = uuid4()
+    assert mirror.put(owner, "personal", BODY) == DIGEST
+    assert backup.read(owner, "personal", DIGEST) == BODY
+    backup.delete(owner, "personal", DIGEST, ".txt")
+    assert mirror.read(owner, "personal", DIGEST) == BODY
+    mirror.log_tombstone(owner, "personal", "bill-" + DIGEST, b"{}")
+    mirror.delete(owner, "personal", DIGEST, ".txt")
+    for store in (s3, backup):
+        with pytest.raises(BillObjectError, match="missing"):
+            store.read(owner, "personal", DIGEST)
+        assert f"{store.prefix}-tombstones/{owner}/personal/bill-{DIGEST}.json" in (
+            store.tombstone_keys()
+        )
+
+
+def test_a_failed_backup_write_fails_the_save(s3: SpacesObjects) -> None:
+    wrong = SpacesObjects(s3.endpoint, s3.region, s3.bucket, s3.access_key, "wrong", "backup")
+    with pytest.raises(BillObjectError, match="refused"):
+        MirroredObjects(s3, wrong).put(uuid4(), "personal", BODY)
+
+
+def test_copy_fills_gaps_both_ways_and_never_copies_unlisted_originals(
+    s3: SpacesObjects,
+) -> None:
+    backup = backup_of(s3)
+    owner = uuid4()
+    pdf = b"%PDF-1.4 only in backup"
+    only_primary = s3.put(owner, "personal", BODY)
+    only_backup = backup.put(owner, "personal", pdf, ".pdf")
+    erased = s3.put(owner, "work", b"erased bill")
+    backup.log_tombstone(owner, "personal", "bill-" + erased, b"{}")
+    listed = [
+        (owner, "personal", only_primary, ".txt"),
+        (owner, "personal", only_backup, ".pdf"),
+        (owner, "personal", "0" * 64, ".pdf"),
+    ]
+    before = set(s3.tombstone_keys())
+    counts = copy_originals(s3, backup, listed, write=False)
+    assert counts["copied"] == 2 and counts["lost"] == 1 and counts["tombstones"] >= 1
+    with pytest.raises(BillObjectError, match="missing"):
+        backup.read(owner, "personal", only_primary)
+    assert set(s3.tombstone_keys()) == before
+    copy_originals(s3, backup, listed, write=True)
+    assert backup.read(owner, "personal", only_primary) == BODY
+    assert s3.read(owner, "personal", only_backup, ".pdf") == pdf
+    with pytest.raises(BillObjectError, match="missing"):
+        backup.read(owner, "work", erased)
+    assert f"bills-tombstones/{owner}/personal/bill-{erased}.json" in s3.tombstone_keys()
+    again = copy_originals(s3, backup, listed[:2], write=True)
+    assert again == {"present": 2, "copied": 0, "lost": 0, "tombstones": 0}
+
+
+def test_copy_refuses_a_tampered_original(s3: SpacesObjects) -> None:
+    backup = backup_of(s3)
+    owner = uuid4()
+    backup.put(owner, "personal", BODY)
+    response = backup.request("PUT", backup.key(owner, "personal", DIGEST, ".txt"), b"bad")
+    response.close()
+    with pytest.raises(BillObjectError, match="integrity"):
+        copy_originals(s3, backup, [(owner, "personal", DIGEST, ".txt")], write=True)
+    with pytest.raises(BillObjectError, match="missing"):
+        s3.read(owner, "personal", DIGEST)
+
+
+def test_the_backup_must_be_another_bucket_in_another_region() -> None:
+    from pydantic import ValidationError
+
+    from markos_runtime.control_lifecycle.production import SpacesSettings
+
+    main = {"endpoint": "https://syd1.digitaloceanspaces.com", "region": "syd1", "bucket": "bills"}
+    backup = {"endpoint": "https://sgp1.digitaloceanspaces.com", "region": "sgp1"}
+    settings = SpacesSettings.model_validate(main | {"backup": backup | {"bucket": "copy"}})
+    assert settings.backup is not None and settings.backup.region == "sgp1"
+    for wrong in [backup | {"bucket": "bills"}, backup | {"bucket": "copy", "region": "syd1"}]:
+        with pytest.raises(ValidationError, match="another bucket"):
+            SpacesSettings.model_validate(main | {"backup": wrong})

@@ -208,6 +208,10 @@ class SpacesObjects:
 
     def tombstones(self) -> list[bytes]:
         """Every logged deletion record. Fails rather than return a partial list."""
+        return [self.fetch(f"/{self.bucket}/{key}", 4096) or b"" for key in self.tombstone_keys()]
+
+    def tombstone_keys(self) -> list[str]:
+        """The object key of every logged deletion record."""
         prefix = quote(self.prefix + "-tombstones/", safe="-_.~")
         keys: list[str] = []
         token = ""
@@ -229,7 +233,7 @@ class SpacesObjects:
             token = root.findtext("s3:NextContinuationToken", namespaces=ns) or ""
             if not token:
                 raise BillObjectError("tombstone log listing has no continuation token")
-        return [self.fetch(f"/{self.bucket}/{key}", 4096) or b"" for key in keys]
+        return keys
 
     def read(self, owner: UUID, domain: str, digest: str, suffix: str = ".txt") -> bytes:
         path = self.key(owner, domain, digest, suffix)
@@ -239,3 +243,79 @@ class SpacesObjects:
         if hashlib.sha256(body).hexdigest() != digest:
             raise BillObjectError("bill original integrity check failed", "integrity")
         return body
+
+
+@dataclass
+class MirroredObjects:
+    """Bill originals in a primary bucket. Saves and erasures also go to a backup bucket.
+
+    Reads use the primary only. A failed backup write or erase fails the whole call, so
+    a stored bill always has a backup and an erased bill never keeps one.
+    """
+
+    primary: SpacesObjects
+    backup: SpacesObjects
+
+    def put(self, owner: UUID, domain: str, body: bytes, suffix: str = ".txt") -> str:
+        digest = self.primary.put(owner, domain, body, suffix)
+        self.backup.put(owner, domain, body, suffix)
+        return digest
+
+    def read(self, owner: UUID, domain: str, digest: str, suffix: str = ".txt") -> bytes:
+        return self.primary.read(owner, domain, digest, suffix)
+
+    def delete(self, owner: UUID, domain: str, digest: str, suffix: str) -> None:
+        self.primary.delete(owner, domain, digest, suffix)
+        self.backup.delete(owner, domain, digest, suffix)
+
+    def log_tombstone(self, owner: UUID, domain: str, name: str, body: bytes) -> None:
+        self.primary.log_tombstone(owner, domain, name, body)
+        self.backup.log_tombstone(owner, domain, name, body)
+
+
+Original = tuple[UUID, str, str, str]
+
+
+def copy_originals(
+    primary: SpacesObjects, backup: SpacesObjects, originals: list[Original], write: bool
+) -> dict[str, int]:
+    """Make both buckets hold every listed original and every deletion record.
+
+    `originals` comes from the database, so an erased bill is never copied back. Each
+    copy passes its fingerprint check first. With `write` false, only count.
+    """
+    counts = {"present": 0, "copied": 0, "lost": 0, "tombstones": 0}
+    for owner, domain, digest, suffix in originals:
+        bodies: list[bytes | None] = []
+        for store in (primary, backup):
+            try:
+                bodies.append(store.read(owner, domain, digest, suffix))
+            except BillObjectError as error:
+                if error.step != "missing":
+                    raise
+                bodies.append(None)
+        if None not in bodies:
+            counts["present"] += 1
+            continue
+        body = bodies[0] or bodies[1]
+        if body is None:
+            counts["lost"] += 1
+            continue
+        if write:
+            (backup if bodies[0] else primary).put(owner, domain, body, suffix)
+        counts["copied"] += 1
+
+    def records(store: SpacesObjects) -> set[str]:
+        # Keys without the "<prefix>-tombstones/" part: "<owner>/<domain>/<name>.json".
+        return {key.split("/", 1)[1] for key in store.tombstone_keys()}
+
+    for source, target in ((primary, backup), (backup, primary)):
+        for key in sorted(records(source) - records(target)):
+            if write:
+                path = f"/{source.bucket}/{source.prefix}-tombstones/{key}"
+                record = source.fetch(path, 4096)
+                folder, scope, name = key.removesuffix(".json").split("/")
+                if record is not None:
+                    target.log_tombstone(UUID(folder), scope, name, record)
+            counts["tombstones"] += 1
+    return counts

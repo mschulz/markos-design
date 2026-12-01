@@ -393,9 +393,9 @@ def create_app(
 
     bills = None
     if isinstance(config, SyntheticBillApiConfig):
-        from markos_runtime.knowledge.spaces import SpacesObjects
+        from markos_runtime.knowledge.spaces import MirroredObjects, SpacesObjects
 
-        if not isinstance(bill_objects, (BillObjects, SpacesObjects)):
+        if not isinstance(bill_objects, (BillObjects, SpacesObjects, MirroredObjects)):
             raise ValueError("explicit private bill object adapter required")
         bills = BillRoutes(api, bill_objects)
     elif bill_objects is not None:

@@ -1,5 +1,32 @@
 {
   "$defs": {
+    "SpacesBackup": {
+      "additionalProperties": false,
+      "description": "A second bucket, in another region, that copies every bill original.\n\nIt uses the same key as the main bucket, so that key must cover both buckets.",
+      "properties": {
+        "bucket": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
+          "title": "Bucket",
+          "type": "string"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "region": {
+          "pattern": "^[a-z0-9-]{1,32}$",
+          "title": "Region",
+          "type": "string"
+        }
+      },
+      "required": [
+        "endpoint",
+        "region",
+        "bucket"
+      ],
+      "title": "SpacesBackup",
+      "type": "object"
+    },
     "SpacesSettings": {
       "additionalProperties": false,
       "description": "The DigitalOcean Spaces bucket for bill originals. Keys come from secret files.",
@@ -9,6 +36,17 @@
           "pattern": "^MARKOS_CONTROL_[A-Z][A-Z0-9_]{0,63}$",
           "title": "Access Key Ref",
           "type": "string"
+        },
+        "backup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpacesBackup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "bucket": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",

@@ -122,18 +122,21 @@ class ControlService:
         """Where bill originals go: Spaces in production, else the fixture folder or none."""
         cfg = self.config
         if isinstance(cfg, ProductionServiceConfig):
-            from markos_runtime.knowledge.spaces import SpacesObjects
+            from markos_runtime.knowledge.spaces import MirroredObjects, SpacesObjects
 
             assert cfg.spaces is not None
+            access = secret(self.environ, cfg.spaces.access_key_ref)
+            key = secret(self.environ, cfg.spaces.secret_key_ref)
             spaces = SpacesObjects(
-                cfg.spaces.endpoint,
-                cfg.spaces.region,
-                cfg.spaces.bucket,
-                secret(self.environ, cfg.spaces.access_key_ref),
-                secret(self.environ, cfg.spaces.secret_key_ref),
+                cfg.spaces.endpoint, cfg.spaces.region, cfg.spaces.bucket, access, key
             )
             stack.callback(spaces.http.close)
-            return spaces
+            backup = cfg.spaces.backup
+            if backup is None:
+                return spaces
+            copy = SpacesObjects(backup.endpoint, backup.region, backup.bucket, access, key)
+            stack.callback(copy.http.close)
+            return MirroredObjects(spaces, copy)
         if cfg.bill_objects_path is None:
             return None
         from markos_runtime.knowledge.objects import BillObjects
