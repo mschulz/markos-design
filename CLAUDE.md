@@ -7,12 +7,12 @@ is user-facing: keep implementation detail out of it.
 
 ## Project overview
 
-MarkOS is a personal knowledge base and agent system. **Current priority: the
-electricity-bill workflow (K1)**: supply a bill, keep the original, extract
-figures, inspect them, ask questions with cited answers. K1-A (pasted text) is
-merged; K1-B (text-based PDF with page citations) is next. Spec:
-`docs/k1-bill-knowledge.md`. Gmail, broad classification and real
-agents come later.
+MarkOS is a personal knowledge base and agent system. It runs in production on
+one DigitalOcean Droplet (`docs/m7-production.md`). The electricity-bill
+workflow (K1, `docs/k1-bill-knowledge.md`) and Gmail bill import (M2,
+`docs/m2-gmail.md`) are live with real data. **Current priority: operations
+hardening:** a backup of bill originals in Spaces, then alerts. Status and
+order: `docs/roadmap.md`. Broad classification (M3) and real agents come later.
 
 **All code is in `src/markos_runtime/`** (one `pyproject.toml` and `uv.lock`
 at the repo root). Migrations are in `infrastructure/migrations/`.
