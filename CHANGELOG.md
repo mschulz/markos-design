@@ -11,6 +11,12 @@
   It checks each fingerprint first. `reapply-tombstones` now erases from both
   buckets. Steps are in `docs/m7-runbook.md`, step 12.
 
+## Roadmap status brought up to date
+
+- `docs/roadmap.md` and `CLAUDE.md` now say what is live (K1, M2 bill import,
+  the M7 production profile) and what is next (a backup of bill originals,
+  then alerts).
+
 ## Faster repeat bill opens
 
 - The gateway keeps each bill PDF's page text in memory, keyed by the
