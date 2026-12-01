@@ -70,6 +70,22 @@ def _absolute_file(value: str) -> str:
     return value
 
 
+class SpacesBackup(ValueModel):
+    """A second bucket, in another region, that copies every bill original.
+
+    It uses the same key as the main bucket, so that key must cover both buckets.
+    """
+
+    endpoint: str
+    region: str = Field(pattern=r"^[a-z0-9-]{1,32}$")
+    bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+
+    @field_validator("endpoint")
+    @classmethod
+    def public_endpoint(cls, value: str) -> str:
+        return _https(value)
+
+
 class SpacesSettings(ValueModel):
     """The DigitalOcean Spaces bucket for bill originals. Keys come from secret files."""
 
@@ -78,11 +94,20 @@ class SpacesSettings(ValueModel):
     bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
     access_key_ref: ControlSecretRef = "MARKOS_CONTROL_SPACES_ACCESS_KEY"
     secret_key_ref: ControlSecretRef = "MARKOS_CONTROL_SPACES_SECRET_KEY"
+    backup: SpacesBackup | None = None
 
     @field_validator("endpoint")
     @classmethod
     def public_endpoint(cls, value: str) -> str:
         return _https(value)
+
+    @model_validator(mode="after")
+    def other_bucket(self) -> Self:
+        if self.backup is not None and (
+            self.backup.bucket == self.bucket or self.backup.region == self.region
+        ):
+            raise ValueError("the backup bucket must be another bucket in another region")
+        return self
 
 
 class ProductionServiceConfig(ControlValue):

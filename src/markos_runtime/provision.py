@@ -578,39 +578,79 @@ async def database(
             )
 
 
-async def reapply_tombstones(etc: Path, site: Site) -> int:
-    """After a database restore, replay the tombstone log from Spaces. Returns entries applied."""
-    import psycopg
-    from psycopg.conninfo import make_conninfo
-    from psycopg.types.json import Jsonb
-
+def bill_buckets(etc: Path, site: Site) -> list[Any]:
+    """The main bill bucket, then the backup bucket when site.json names one."""
     from markos_runtime.knowledge.spaces import SpacesObjects
 
-    spaces = SpacesObjects(
-        site.spaces.endpoint,
-        site.spaces.region,
-        site.spaces.bucket,
-        read_secret(etc, "spaces-access-key"),
-        read_secret(etc, "spaces-secret-key"),
-    )
-    entries = [json.loads(body) for body in spaces.tombstones()]
-    for entry in entries:
-        if entry["kind"] == "bill":
-            # The backup may predate the erasure, so erase again. A missing original is fine.
-            spaces.delete(
-                UUID(entry["owner_id"]), entry["domain"], entry["source_sha256"], entry["suffix"]
-            )
-    spaces.http.close()
-    migrator = make_conninfo(
+    access = read_secret(etc, "spaces-access-key")
+    key = read_secret(etc, "spaces-secret-key")
+    s = site.spaces
+    buckets = [SpacesObjects(s.endpoint, s.region, s.bucket, access, key)]
+    if s.backup is not None:
+        b = s.backup
+        buckets.append(SpacesObjects(b.endpoint, b.region, b.bucket, access, key))
+    return buckets
+
+
+def migrator_dsn(etc: Path) -> str:
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(
         read_secret(etc, "migrator-database-dsn"),
         sslrootcert=str(etc / "tls" / "supabase-ca.pem"),
     )
-    async with await psycopg.AsyncConnection.connect(migrator, autocommit=True) as conn:
+
+
+async def reapply_tombstones(etc: Path, site: Site) -> int:
+    """After a database restore, replay the tombstone log from Spaces. Returns entries applied."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    buckets = bill_buckets(etc, site)
+    entries = [json.loads(body) for body in buckets[0].tombstones()]
+    for entry in entries:
+        if entry["kind"] == "bill":
+            # The backup may predate the erasure, so erase again. A missing original is fine.
+            for bucket in buckets:
+                bucket.delete(
+                    UUID(entry["owner_id"]),
+                    entry["domain"],
+                    entry["source_sha256"],
+                    entry["suffix"],
+                )
+    for bucket in buckets:
+        bucket.http.close()
+    async with await psycopg.AsyncConnection.connect(migrator_dsn(etc), autocommit=True) as conn:
         row = await (
             await conn.execute("SELECT markos_control.reapply_tombstones(%s)", (Jsonb(entries),))
         ).fetchone()
     assert row is not None
     return int(row[0])
+
+
+async def copy_bill_originals(etc: Path, site: Site, write: bool) -> dict[str, int]:
+    """Copy each bill's original, and each deletion record, to the bucket that lacks it."""
+    import psycopg
+
+    from markos_runtime.knowledge.spaces import copy_originals
+
+    buckets = bill_buckets(etc, site)
+    if len(buckets) != 2:
+        raise ContractError("site.json names no backup bucket; see the runbook.")
+    async with await psycopg.AsyncConnection.connect(migrator_dsn(etc)) as conn:
+        rows = await (
+            await conn.execute(
+                "SELECT owner_id, domain, source_sha256, CASE WHEN "
+                "report->>'extractor'='bill-text-v1' THEN '.txt' ELSE '.pdf' END "
+                "FROM markos_control.bill_records ORDER BY created_at, bill_id"
+            )
+        ).fetchall()
+    try:
+        originals = [(r[0], r[1], r[2], r[3]) for r in rows]
+        return await asyncio.to_thread(copy_originals, buckets[0], buckets[1], originals, write)
+    finally:
+        for bucket in buckets:
+            bucket.http.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -628,6 +668,8 @@ def main(argv: list[str] | None = None) -> int:
     db = steps.add_parser("database", help="Roles, migrations and identities on Supabase")
     db.add_argument("--migrations", type=Path, default=Path("/opt/migrations"))
     steps.add_parser("reapply-tombstones", help="After a restore, replay deletions from Spaces")
+    copy = steps.add_parser("copy-bill-originals", help="Fill the gaps between the bill buckets")
+    copy.add_argument("--check", action="store_true", help="Only count what is missing")
     args = parser.parse_args(argv)
     etc: Path = args.etc
     try:
@@ -661,6 +703,15 @@ def main(argv: list[str] | None = None) -> int:
         elif args.step == "reapply-tombstones":
             applied = asyncio.run(reapply_tombstones(etc, load_site(etc)))
             print(f"Reapplied {applied} tombstones.")
+        elif args.step == "copy-bill-originals":
+            counts = asyncio.run(copy_bill_originals(etc, load_site(etc), not args.check))
+            verb = "Missing" if args.check else "Copied"
+            print(
+                f"In both buckets: {counts['present']}. {verb}: {counts['copied']} originals, "
+                f"{counts['tombstones']} deletion records. Lost from both: {counts['lost']}."
+            )
+            if counts["lost"]:
+                return 1
         else:
             site = load_site(etc)
             admin = read_secret(etc, "supabase-admin-dsn")
