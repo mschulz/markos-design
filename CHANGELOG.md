@@ -1,5 +1,9 @@
 # Changelog
 
+## Roadmap: alerts are live
+
+- `docs/roadmap.md` marks the alerts as done. Operations hardening is complete.
+
 ## Alerts through Healthchecks.io
 
 - With `"alerts": true` in `site.json`, the gateway and the mail process check
