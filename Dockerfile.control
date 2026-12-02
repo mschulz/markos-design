@@ -8,6 +8,9 @@ RUN uv sync --locked --compile-bytecode --extra control --extra tools --no-dev -
 
 FROM python:3.13.14-slim-bookworm@sha256:67a1e1f215ccda113cfc024e8639049257e88f273898f595b61476d128d387e8
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=UTC
+# The base image ships the standard library without bytecode, and the read-only
+# containers can't cache it. Without this, each start and health check compiles it again.
+RUN python -m compileall -q -j 0 /usr/local/lib/python3.13
 RUN useradd --system --uid 10001 --create-home runtime \
     && mkdir -p /etc/markos /etc/test-ca \
     && mkdir -p /var/lib/markos/bills \

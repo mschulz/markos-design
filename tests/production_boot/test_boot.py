@@ -124,3 +124,12 @@ def test_each_secret_reaches_only_its_containers() -> None:
         assert holders["mail-database-dsn"] == {"gateway", "mail"}
     else:
         assert not {"mail-token-key", "mail-google-client-secret"} & set(holders)
+
+
+def test_the_standard_library_is_precompiled() -> None:
+    # Read-only containers can't cache bytecode, so a missing .pyc is compiled on every start.
+    check = (
+        "import enum, importlib.util as u, os; "
+        "raise SystemExit(not os.path.exists(u.cache_from_source(enum.__file__)))"
+    )
+    compose("exec", "-T", "gateway", "/opt/runtime/.venv/bin/python", "-c", check)

@@ -1,5 +1,12 @@
 # Changelog
 
+## Precompiled standard library in the runtime image
+
+- The runtime image now precompiles Python's standard library. The base image
+  ships it without bytecode, and the read-only containers can't cache it, so
+  each start and health check compiled it again. On the Droplet that cost about
+  0.8 s of CPU per health check, and about 30% of the Droplet's CPU in total.
+
 ## Roadmap: alerts are live
 
 - `docs/roadmap.md` marks the alerts as done. Operations hardening is complete.
