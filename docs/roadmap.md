@@ -26,12 +26,12 @@ Use `markos-design` for code, tests, infrastructure and docs together. Leave `ma
 
 The runtime (`src/markos_runtime/`) is a separate project with its own lock and tests. The first gate forbids imports/dependencies on the old package, DuckDB or note-tree configuration. No bulk deletion or code relocation occurs in this documentation PR.
 
-## Current status — 2026-12-01
+## Current status — 2026-12-02
 
 - **Live in production:** K1 bill knowledge (text and PDF bills, page citations, corrections, history, deletion), M2 Gmail bill import from one label, and the M7 production profile (DigitalOcean Droplet, Google sign-in, Supabase PostgreSQL, Spaces, Caddy HTTPS).
-- **Next: operations hardening,** owner decision 2026-12-01:
-  1. A backup of bill originals. They are in Spaces with no copy ([m7-runbook.md](m7-runbook.md)), while Supabase keeps 7 daily database backups.
-  2. Alerts for failures that today show only in logs, such as a failing mail pass or revoked Gmail access.
+- **Operations hardening,** owner decision 2026-12-01:
+  1. Done 2026-12-02: bill originals are copied to a second Spaces bucket in `sgp1` ([m7-runbook.md](m7-runbook.md), step 12). Supabase keeps 7 daily database backups.
+  2. In progress: alerts through Healthchecks.io check-ins, plus DigitalOcean uptime and resource alerts ([m7-runbook.md](m7-runbook.md), step 13).
 - **After that:** M4 electricity history and reports, then M3 classification. M3 adds little while MarkOS reads only the electricity label.
 
 ## Lean Knowledge Base priority — 2026-11-26 (historical)

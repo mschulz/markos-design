@@ -175,6 +175,9 @@ class ProductionServiceConfig(ControlValue):
         default=None,
         pattern=r"^projects/[a-z][a-z0-9-]{1,62}/topics/[A-Za-z][A-Za-z0-9._-]{1,254}$",
     )
+    # Healthchecks.io check-ins: the check's slug, or None when alerts are off.
+    alerts_slug: Literal["markos-gateway", "markos-mail"] | None = None
+    alerts_key_secret_ref: ControlSecretRef = "MARKOS_CONTROL_HEALTHCHECKS_PING_KEY"
     shutdown_seconds: Literal[15] = 15
     work_seconds: Literal[10] = 10
     real_tools_enabled: Literal[False] = False
@@ -231,6 +234,8 @@ class ProductionServiceConfig(ControlValue):
             raise ValueError("the issuer requires the Google subject map")
         if (self.google_client_id is not None) != (self.component == "issuer" or self.mail_enabled):
             raise ValueError("the Google client ID is for the issuer and mail only")
+        if self.alerts_slug not in {None, "markos-" + self.component}:
+            raise ValueError("alerts are for the gateway and the mail process, each its own check")
         return self
 
 

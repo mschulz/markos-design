@@ -43,8 +43,13 @@ Config = ControlServiceConfig | ProductionServiceConfig
 MAIL_PASS_SECONDS = 100
 
 
-async def mail_pass(health: HealthState, access: Any, store: Any, objects: Any) -> None:
-    """One mail pass under its own time limit. Liveness is touched while it runs."""
+async def mail_pass(
+    health: HealthState, access: Any, store: Any, objects: Any, alerts: Any = None
+) -> None:
+    """One mail pass under its own time limit. Liveness is touched while it runs.
+
+    A pass that finished work checks in as OK. A failed pass checks in as failed.
+    """
     from markos_runtime.mail.worker import log_pass_failure, run_once
 
     async def beat() -> None:
@@ -55,12 +60,17 @@ async def mail_pass(health: HealthState, access: Any, store: Any, objects: Any) 
     beating = asyncio.create_task(beat())
     try:
         async with asyncio.timeout(MAIL_PASS_SECONDS):
-            await run_once(access, store, objects)
+            result = await run_once(access, store, objects)
     except Exception as error:
-        log_pass_failure(error)
+        code = log_pass_failure(error)
+        if alerts is not None:
+            alerts.failed(code)
+            await asyncio.to_thread(alerts.flush, False)
         raise
     finally:
         beating.cancel()
+    if alerts is not None and result.worked:
+        await asyncio.to_thread(alerts.flush)
 
 
 class ControlService:
@@ -117,6 +127,21 @@ class ControlService:
             GoogleEndpoints.at(cfg.google_endpoint),
             cfg.google_endpoint + "/oauth2/v3/certs",
         )
+
+    def alerts(self, stack: AsyncExitStack) -> Any:
+        """The Healthchecks.io check for this process, or None when alerts are off."""
+        cfg = self.config
+        if not isinstance(cfg, ProductionServiceConfig) or cfg.alerts_slug is None:
+            return None
+        from markos_runtime.alerts import Alerts
+        from markos_runtime.knowledge.objects import STORE_FAILURE_HOOKS
+
+        alerts = Alerts(secret(self.environ, cfg.alerts_key_secret_ref), cfg.alerts_slug)
+        stack.callback(alerts.close)
+        if cfg.component == "gateway":
+            STORE_FAILURE_HOOKS.append(alerts.failed)
+            stack.callback(STORE_FAILURE_HOOKS.remove, alerts.failed)
+        return alerts
 
     def bill_store(self, stack: AsyncExitStack) -> Any:
         """Where bill originals go: Spaces in production, else the fixture folder or none."""
@@ -333,6 +358,7 @@ class ControlService:
             mail_objects = None
             server_task = None
             google = None
+            alerts = self.alerts(stack)
             if cfg.mail_enabled:
                 from markos_runtime.mail.google import OAuthClient, google_http
 
@@ -516,6 +542,8 @@ class ControlService:
                                 await server_task
                                 raise RuntimeError("gateway process exited")
                             self.health.ready = bool(self.http and self.http.started)
+                            if alerts is not None:
+                                await asyncio.to_thread(alerts.flush, self.health.ready)
                         else:
                             if publisher:
                                 if not broker.connection.connected.is_set():
@@ -544,7 +572,7 @@ class ControlService:
                         self.health.passes += 1
                         self.health.touch()
                     if mail_access is not None:
-                        await mail_pass(self.health, mail_access, store, mail_objects)
+                        await mail_pass(self.health, mail_access, store, mail_objects, alerts)
                     await self.pause(0.25 if worker or plain_worker or publisher else 1)
             finally:
                 self.health.ready = False

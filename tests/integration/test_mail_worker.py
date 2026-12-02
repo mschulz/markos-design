@@ -58,7 +58,7 @@ def test_first_pass_renews_and_imports_then_waits_for_the_next_due_time(
         return [await run_once(gmail, store), await run_once(gmail, store)]
 
     assert opened(database, scenario) == [
-        PassResult(True, SyncResult("first-import", 1)),
+        PassResult(True, SyncResult("first-import", 1), worked=True),
         PassResult(),
     ]
     assert gmail.watched == [(BILLS,)]
@@ -85,8 +85,8 @@ def test_alerts_make_the_poll_due_and_repeats_or_old_alerts_add_nothing(
         return [first, second, third]
 
     assert opened(database, scenario) == [
-        PassResult(True, SyncResult("first-import", 0)),
-        PassResult(False, SyncResult("incremental", 1)),
+        PassResult(True, SyncResult("first-import", 0), worked=True),
+        PassResult(False, SyncResult("incremental", 1), worked=True),
         PassResult(),
     ]
     assert rows(database, "SELECT alert_seq FROM markos_runtime.mailboxes") == [(2,)]
@@ -104,9 +104,9 @@ def test_backstop_poll_finds_mail_whose_alert_was_lost(database: dict[str, str])
         return results
 
     assert opened(database, scenario) == [
-        PassResult(True, SyncResult("first-import", 0)),
+        PassResult(True, SyncResult("first-import", 0), worked=True),
         PassResult(),
-        PassResult(False, SyncResult("incremental", 1)),
+        PassResult(False, SyncResult("incremental", 1), worked=True),
     ]
 
 
@@ -132,9 +132,9 @@ def test_watch_is_renewed_after_downtime_and_before_expiry(database: dict[str, s
         return results
 
     assert opened(database, scenario) == [
-        PassResult(True, SyncResult("first-import", 0)),
-        PassResult(True, None),
-        PassResult(True, None),
+        PassResult(True, SyncResult("first-import", 0), worked=True),
+        PassResult(True, None, worked=True),
+        PassResult(True, None, worked=True),
     ]
     assert len(gmail.watched) == 3
     assert due(database) == (True, True, True, True)
