@@ -1,5 +1,15 @@
 # Changelog
 
+## M4-A: unusual bills in the history
+
+- The bill history lists unusual bills, each with an explanation and the
+  bills it cites. Rules: usage or cost per day changes by more than 30%, solar
+  export credit per day falls by more than 50%, a bill needs review, or billing
+  periods have a gap or overlap.
+- The baseline is the bill for the same months last year when one exists,
+  otherwise the bill before. The explanation names the baseline.
+- New history question: "Is anything unusual?"
+
 ## Precompiled standard library in the runtime image
 
 - The runtime image now precompiles Python's standard library. The base image

@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from markos_runtime.knowledge.anomalies import anomalies
 from markos_runtime.knowledge.bills import BillFacts, BillKey
 
 SUPPLIERS = {"amber-pdf-v1": "Amber Electric", "origin-pdf-v1": "Origin Energy"}
@@ -24,7 +25,9 @@ FIGURES: dict[str, BillKey] = {
 QUESTIONS = {
     "how much electricity did i use each period": "usage",
     "how has my bill changed": "change",
+    "is anything unusual": "unusual",
 }
+UNSURE = {"unreconciled", "conflicting", "invalid"}
 
 
 def established(report: BillFacts, key: BillKey) -> str | None:
@@ -48,11 +51,15 @@ def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
         "cost_per_day": None,
         "kwh_per_day": None,
         "corrected": False,
+        "review": [],
     }
     if report is None:
         return out
     states = {f.key: f.state for f in report.facts}
     out["corrected"] = "corrected" in states.values()
+    out["review"] = [n for n in report.notices if n.startswith("Needs review")]
+    if not out["review"] and UNSURE & set(states.values()):
+        out["review"] = ["Some figures are not established. Check the original."]
     period = established(report, "period")
     if period:
         start, end = (date.fromisoformat(d) for d in period.split(" to "))
@@ -91,7 +98,9 @@ def history(rows: list[dict[str, Any]]) -> dict[str, Any]:
     for r in undated:
         reason = "its original failed a check" if not r["available"] else "its period is unclear"
         notices.append(f"{r['name']} is listed last because {reason}.")
-    return {"items": dated + undated, "notices": notices}
+    view = {"items": dated + undated, "notices": notices}
+    view["anomalies"] = anomalies(view)
+    return view
 
 
 def cite(r: dict[str, Any]) -> dict[str, Any]:
@@ -107,6 +116,13 @@ def answer(view: dict[str, Any], question: str) -> dict[str, Any]:
         return {"answer": text, "citations": []}
     if not dated:
         return {"answer": "No bill has a clear billing period yet.", "citations": []}
+    if kind == "unusual":
+        found = view["anomalies"]
+        if not found:
+            text = "Nothing unusual: no bill crosses the usage, cost or export limits."
+            return {"answer": text, "citations": []}
+        cites = {c["bill_id"] + c["period"]: c for a in found for c in a["citations"]}
+        return {"answer": " ".join(a["text"] for a in found), "citations": list(cites.values())}
     if kind == "usage":
         parts = []
         for r in dated:
