@@ -68,6 +68,8 @@ class PassResult:
     synced: SyncResult | None = None
     disconnected: bool = False
     bills: tuple[str, ...] = ()
+    # True when the pass held work for a connected mailbox and finished it.
+    worked: bool = False
 
 
 def alert_history(data: bytes) -> int | None:
@@ -112,10 +114,10 @@ async def run_once(
             await work.finish_work(claim, False, expires)
         raise
     await work.finish_work(claim, claim.sync, expires)
-    return PassResult(claim.renew, result, bills=tuple(bills or ()))
+    return PassResult(claim.renew, result, bills=tuple(bills or ()), worked=True)
 
 
-def log_pass_failure(error: BaseException) -> None:
+def log_pass_failure(error: BaseException) -> str:
     """One JSON line per failed pass: fixed codes and a status, never tokens, IDs or mail.
 
     Google and database errors are matched by class name, so this module needs
@@ -152,3 +154,4 @@ def log_pass_failure(error: BaseException) -> None:
     else:
         event["error"] = "other"
     print(json.dumps(event), flush=True)
+    return str(event["error"])

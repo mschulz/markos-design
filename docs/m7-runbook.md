@@ -341,6 +341,71 @@ Bills fail to open until the `syd1` bucket holds the originals again.
 3. Run `copy-bill-originals`. It copies every original and deletion record from the
    `sgp1` bucket.
 
+## 13. Alerts
+
+Healthchecks.io emails you when a check fails or goes quiet. Two checks receive
+check-ins from MarkOS:
+
+- **`markos-gateway`:** every 5 minutes while the gateway reaches the database, and a
+  failure at once when saving, reading or erasing a bill original fails.
+- **`markos-mail`:** after each mail pass that did work, at least every 15 minutes
+  while Gmail is connected, and a failure at once when a pass fails. Revoked Gmail
+  access shows as `google_revoked`.
+
+A check-in carries only a fixed failure code, such as `save-write`, never IDs or
+content. If a check-in fails, the log shows `"event": "checkin_failed"`, and MarkOS
+keeps running.
+
+### Turn it on
+
+1. Create a free account at https://healthchecks.io. Your sign-up email gets the
+   alerts.
+2. In the project, open **Settings**. Under **Ping key**, click **Create**, and copy
+   the key.
+3. Add two checks. Click **Add Check**, then **Edit** the name and the schedule:
+
+   | Name | Slug | Period | Grace |
+   |---|---|---|---|
+   | `markos-gateway` | `markos-gateway` | 5 minutes | 10 minutes |
+   | `markos-mail` | `markos-mail` | 15 minutes | 30 minutes |
+
+4. On the Droplet, store the ping key:
+
+   ```console
+   sudo -E infrastructure/provision.sh put-secret healthchecks-ping-key
+   ```
+
+5. Add `"alerts": true` to `/etc/markos/site.json`, at the top level. Then write the
+   configs:
+
+   ```console
+   sudo -E infrastructure/provision.sh configs
+   ```
+
+6. From now on, every Compose command needs the alerts file too. Set `C` again in
+   every new shell:
+
+   ```console
+   C="docker compose -f $F.yml -f $F-mail.yml -f $F-alerts.yml"
+   ```
+
+7. Start the new configs: `$C up -d --wait --force-recreate gateway mail`
+8. Within 15 minutes, both checks should show **up** in Healthchecks.
+
+If you disconnect Gmail on purpose, pause the `markos-mail` check, or it alerts after
+45 minutes.
+
+### Site and Droplet alerts in DigitalOcean
+
+Healthchecks only receives check-ins, so it can't see the public site. DigitalOcean's
+free monitoring covers that:
+
+1. **Uptime:** in **Monitoring > Uptime**, create a check for
+   `https://<domain>/app/privacy`, a page that needs no sign-in. Turn on the email
+   alert for **Down**.
+2. **Resources:** in **Monitoring > Resource Alerts**, create alerts for the `markos`
+   Droplet: disk use above 80% and memory use above 90%, each for 5 minutes.
+
 ## Verified on the first run
 
 Checked on 2026-11-29:

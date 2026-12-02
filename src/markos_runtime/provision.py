@@ -90,6 +90,7 @@ OWNER_SECRETS = {
     "spaces-access-key",
     "spaces-secret-key",
     "mail-google-client-secret",
+    "healthchecks-ping-key",
 }
 TOPOLOGY = {
     "exchanges": [
@@ -163,6 +164,8 @@ class Site(ControlValue):
     markos_subject: MarkosSubject
     spaces: SpacesSettings
     mail: MailSite | None = None
+    # Healthchecks.io check-ins from the gateway and the mail process.
+    alerts: bool = False
 
     @property
     def mail_on(self) -> bool:
@@ -425,6 +428,9 @@ def config(site: Site, component: str, public_key: str | None = None) -> Product
             "mail_worker_public_key": public_key if mail_role and component == "gateway" else None,
             "push_account": mail.push_account if mail and component == "gateway" else None,
             "pubsub_topic": mail.pubsub_topic if mail and component == "mail" else None,
+            "alerts_slug": "markos-" + component
+            if site.alerts and (component == "gateway" or (component == "mail" and mail_role))
+            else None,
             "google_signin_subjects": {site.google_subject: site.markos_subject}
             if component == "issuer"
             else None,

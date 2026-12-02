@@ -1,0 +1,14 @@
+# Alerts on: use with compose.production.yml and compose.production-mail.yml, after
+# `provision.sh configs` has written configs with "alerts": true in site.json
+# (docs/m7-runbook.md, step 13). Only the gateway and the mail process check in.
+services:
+  gateway:
+    secrets:
+      - {source: healthchecks-ping-key, target: MARKOS_CONTROL_HEALTHCHECKS_PING_KEY}
+
+  mail:
+    secrets:
+      - {source: healthchecks-ping-key, target: MARKOS_CONTROL_HEALTHCHECKS_PING_KEY}
+
+secrets:
+  healthchecks-ping-key: {file: '${MARKOS_ETC:-/etc/markos}/secrets/healthchecks-ping-key'}

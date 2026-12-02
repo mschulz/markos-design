@@ -147,7 +147,8 @@ M7 step 4.
    ```
 
    A Compose command without the mail file recreates the gateway without its mail
-   secrets, and the gateway then fails its health check.
+   secrets, and the gateway then fails its health check. With alerts on, add
+   `-f $F-alerts.yml` as well ([m7-runbook.md](m7-runbook.md), step 13).
 
 2. Start, then check that all 10 services are `healthy`, including `mail`:
 

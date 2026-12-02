@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 from uuid import UUID
@@ -31,12 +32,18 @@ class BillObjectError(ValueError):
         self.status = status
 
 
+# Called with "<action>-<step>" after each logged failure. The gateway adds its alert here.
+STORE_FAILURE_HOOKS: list[Callable[[str], None]] = []
+
+
 def log_store_failure(action: str, error: Exception) -> None:
     """One JSON line with fixed codes and the HTTP status; never keys, IDs or content."""
     step = getattr(error, "step", "local")
     status = getattr(error, "status", None)
     if action not in STORE_ACTIONS or step not in STORE_STEPS:
         return
+    for hook in STORE_FAILURE_HOOKS:
+        hook(action + "-" + step)
     event: dict[str, object] = {"component": "bill_store", "event": "store_failed"}
     event |= {"action": action, "step": step}
     if type(status) is int and 100 <= status <= 599:

@@ -1,5 +1,18 @@
 # Changelog
 
+## Alerts through Healthchecks.io
+
+- With `"alerts": true` in `site.json`, the gateway and the mail process check
+  in with Healthchecks.io. The gateway checks in every 5 minutes, and fails its
+  check when a bill original can't be saved, read or erased. The mail process
+  checks in after each pass that did work, and fails its check when a pass
+  fails. Check-ins carry fixed codes only. A failed check-in is logged as
+  `checkin_failed` and never stops the process.
+- New owner secret `healthchecks-ping-key` and Compose file
+  `compose.production-alerts.yml`. Setup, including DigitalOcean uptime and
+  resource alerts, is in `docs/m7-runbook.md`, step 13.
+- `docs/roadmap.md` marks the bill backup done.
+
 ## Bill backup bucket
 
 - An optional second Spaces bucket, named under `spaces.backup` in

@@ -81,6 +81,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "alerts_key_secret_ref": {
+      "default": "MARKOS_CONTROL_HEALTHCHECKS_PING_KEY",
+      "pattern": "^MARKOS_CONTROL_[A-Z][A-Z0-9_]{0,63}$",
+      "title": "Alerts Key Secret Ref",
+      "type": "string"
+    },
+    "alerts_slug": {
+      "anyOf": [
+        {
+          "enum": [
+            "markos-gateway",
+            "markos-mail"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Alerts Slug"
+    },
     "api_origin": {
       "title": "Api Origin",
       "type": "string"

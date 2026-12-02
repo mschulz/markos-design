@@ -199,3 +199,25 @@ def test_tls_makes_a_strict_server_certificate(etc: Path) -> None:
         with client.wrap_socket(left, server_hostname="rabbitmq") as tls:
             assert tls.version() in {"TLSv1.2", "TLSv1.3"}
         accept.join(5)
+
+
+def test_alerts_go_to_the_gateway_and_the_mail_process_only() -> None:
+    from pydantic import ValidationError
+
+    plain = {c: provision.config(SITE, c).alerts_slug for c in provision.SERVICES}
+    assert set(plain.values()) == {None}
+    site = SITE.model_copy(update={"alerts": True})
+    slugs = {c: provision.config(site, c).alerts_slug for c in provision.SERVICES}
+    assert {c: s for c, s in slugs.items() if s} == {"gateway": "markos-gateway"}
+    mailed = site.model_copy(update={"mail": MAIL})
+    key = "A" * 43 + "="
+    slugs = {c: provision.config(mailed, c, key).alerts_slug for c in provision.services(mailed)}
+    assert {c: s for c, s in slugs.items() if s} == {
+        "gateway": "markos-gateway",
+        "mail": "markos-mail",
+    }
+    worker = provision.config(mailed, "worker")
+    body = worker.model_dump()
+    with pytest.raises(ValidationError, match="each its own check"):
+        type(worker).model_validate(body | {"alerts_slug": "markos-gateway"})
+    assert "healthchecks-ping-key" in provision.OWNER_SECRETS

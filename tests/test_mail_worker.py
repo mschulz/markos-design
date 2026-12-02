@@ -60,7 +60,7 @@ def test_due_work_renews_the_allowlisted_watch_and_syncs() -> None:
 
     result = asyncio.run(run_once(gmail, work))
 
-    assert result == PassResult(True, SyncResult("incremental", 1))
+    assert result == PassResult(True, SyncResult("incremental", 1), worked=True)
     assert gmail.watched == [(BILLS,)]
     assert len(work.finished) == 1 and work.finished[0][0] is True
     assert work.finished[0][1] is not None
