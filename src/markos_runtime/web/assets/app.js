@@ -304,6 +304,13 @@
       table.append(tr);
     }
     region.append(table);
+    region.append(node("h3", "Unusual bills"));
+    if (!history.anomalies.length) region.append(node("p", "Nothing unusual."));
+    for (const anomaly of history.anomalies) {
+      const item = node("p", anomaly.text);
+      for (const citation of anomaly.citations) { item.append(" "); item.append(button("Open " + citation.name, () => showBill(citation.bill_id))); }
+      region.append(item);
+    }
     const answers = node("section", undefined, {"aria-label": "History answer", "aria-live": "polite"});
     region.append(node("h3", "Ask about your bill history"));
     const ask = async question => {
@@ -312,7 +319,7 @@
       answers.replaceChildren(node("p", result.answer));
       for (const citation of result.citations) answers.append(node("p", "Source: " + citation.name + ", " + citation.period));
     };
-    for (const question of ["How much electricity did I use each period?", "How has my bill changed?"])
+    for (const question of ["How much electricity did I use each period?", "How has my bill changed?", "Is anything unusual?"])
       region.append(button(question, () => ask(question)));
     region.append(answers);
   }
