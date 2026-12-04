@@ -405,6 +405,11 @@ free monitoring covers that:
    alert for **Down**.
 2. **Resources:** in **Monitoring > Resource Alerts**, create alerts for the `markos`
    Droplet: disk use above 80% and memory use above 90%, each for 5 minutes.
+3. **Certificate:** in **Insights > Alerts**, create a rule for the uptime check with
+   the metric **Uptime: SSL Certificate Expiry (days)**. Set the condition to **`<` 14**
+   over 5 minutes. Check the direction: `>=` fires all the time, because a healthy
+   certificate has more than 14 days left. The certificate renews itself well before
+   14 days are left, so this alert means renewal failed.
 
 ## Verified on the first run
 
