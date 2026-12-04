@@ -26,6 +26,11 @@
 - New history question: "Is anything unusual?" It says when no bill could be
   compared yet, instead of "Nothing unusual".
 
+## Ignore renamed preview folders
+
+- Git now ignores renamed copies of the preview's private folders, such as
+  `infrastructure/.m1g-preview-old-20261202/`. They hold sign-in codes and keys.
+
 ## Precompiled standard library in the runtime image
 
 - The runtime image now precompiles Python's standard library. The base image
