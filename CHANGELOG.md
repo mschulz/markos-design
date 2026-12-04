@@ -1,5 +1,10 @@
 # Changelog
 
+## Runbook: certificate expiry alert
+
+- `docs/m7-runbook.md` step 13 adds the certificate expiry alert with the
+  condition `< 14` days. The first rule used `>=`, so it fired all the time.
+
 ## Ignore renamed preview folders
 
 - Git now ignores renamed copies of the preview's private folders, such as
