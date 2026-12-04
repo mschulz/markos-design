@@ -4,11 +4,18 @@
 
 - The bill history lists unusual bills, each with an explanation and the
   bills it cites. Rules: usage or cost per day changes by more than 30%, solar
-  export credit per day falls by more than 50%, a bill needs review, or billing
-  periods have a gap or overlap.
-- The baseline is the bill for the same months last year when one exists,
-  otherwise the bill before. The explanation names the baseline.
-- New history question: "Is anything unusual?"
+  export credit per day falls by more than 50%, a bill needs review (including
+  missing figures, an unclear period or a failed original), or billing periods
+  have a gap or overlap.
+- The baseline is the bill for the same months last year (midpoint within half
+  the bill's length) when one exists, otherwise the earlier bill that ends last.
+  Only bills that end before this bill starts, have no review notes and have the
+  figure are baselines. Bills with review notes and credit totals are not
+  compared. The explanation names the baseline.
+- Corrections that make a bill add up clear its review flag.
+- A bill inside a longer bill no longer causes a false gap notice.
+- New history question: "Is anything unusual?" It says when no bill could be
+  compared yet, instead of "Nothing unusual".
 
 ## Precompiled standard library in the runtime image
 
