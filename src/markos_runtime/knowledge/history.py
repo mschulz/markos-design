@@ -12,6 +12,7 @@ from uuid import UUID
 
 from markos_runtime.knowledge.anomalies import anomalies
 from markos_runtime.knowledge.bills import BillFacts, BillKey
+from markos_runtime.knowledge.report import reports
 
 SUPPLIERS = {"amber-pdf-v1": "Amber Electric", "origin-pdf-v1": "Origin Energy"}
 # Shared figure -> the fact that holds it in every profile.
@@ -111,6 +112,7 @@ def history(rows: list[dict[str, Any]]) -> dict[str, Any]:
         notices.append(f"{r['name']} is listed last because {reason}.")
     view: dict[str, Any] = {"items": dated + undated, "notices": notices, "periods": periods}
     view["anomalies"], view["compared"] = anomalies(view)
+    view["reports"] = reports(view)
     return view
 
 
