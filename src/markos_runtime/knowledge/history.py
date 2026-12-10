@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from markos_runtime.knowledge.anomalies import anomalies
 from markos_runtime.knowledge.bills import BillFacts, BillKey
 
 SUPPLIERS = {"amber-pdf-v1": "Amber Electric", "origin-pdf-v1": "Origin Energy"}
@@ -24,7 +25,9 @@ FIGURES: dict[str, BillKey] = {
 QUESTIONS = {
     "how much electricity did i use each period": "usage",
     "how has my bill changed": "change",
+    "is anything unusual": "unusual",
 }
+UNSURE = {"unreconciled", "conflicting", "invalid"}
 
 
 def established(report: BillFacts, key: BillKey) -> str | None:
@@ -48,11 +51,18 @@ def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
         "cost_per_day": None,
         "kwh_per_day": None,
         "corrected": False,
+        "review": [],
     }
     if report is None:
         return out
     states = {f.key: f.state for f in report.facts}
     out["corrected"] = "corrected" in states.values()
+    out["review"] = [n for n in report.notices if n.startswith("Needs review")]
+    if "The totals add up using your corrections." in report.notices:
+        out["review"] = []  # The stored extraction notes are settled by the corrections.
+    missing = any(states.get(k) == "missing" for k in ("usage_kwh", "total_due"))
+    if not out["review"] and (missing or UNSURE & set(states.values())):
+        out["review"] = ["Some figures are not established. Check the original."]
     period = established(report, "period")
     if period:
         start, end = (date.fromisoformat(d) for d in period.split(" to "))
@@ -74,24 +84,34 @@ def history(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Rows in period order, with notices for gaps, overlaps and bills without a period."""
     dated = sorted((r for r in rows if r["start"]), key=lambda r: (r["start"], r["end"]))
     undated = [r for r in rows if not r["start"]]
-    notices: list[str] = []
-    for before, after in zip(dated, dated[1:], strict=False):
-        expected = date.fromisoformat(before["end"]) + timedelta(days=1)
-        start = date.fromisoformat(after["start"])
-        if start > expected:
-            notices.append(
-                f"Gap: no bill covers {expected} to {start - timedelta(days=1)}, "
-                f"between {before['name']} and {after['name']}."
-            )
-        elif start < expected:
-            notices.append(
-                f"Overlap: {before['name']} and {after['name']} both cover {start} "
-                f"to {min(date.fromisoformat(before['end']), date.fromisoformat(after['end']))}."
-            )
+    periods: list[dict[str, Any]] = []
+    latest: dict[str, Any] | None = None  # The dated bill that ends last so far.
+    for after in dated:
+        if latest is not None:
+            expected = date.fromisoformat(latest["end"]) + timedelta(days=1)
+            start = date.fromisoformat(after["start"])
+            text = None
+            if start > expected:
+                text = (
+                    f"Gap: no bill covers {expected} to {start - timedelta(days=1)}, "
+                    f"between {latest['name']} and {after['name']}."
+                )
+            elif start < expected:
+                text = (
+                    f"Overlap: {latest['name']} and {after['name']} both cover {start} "
+                    f"to {min(latest['end'], after['end'])}."
+                )
+            if text:
+                periods.append({"text": text, "citations": [cite(latest), cite(after)]})
+        if latest is None or after["end"] >= latest["end"]:
+            latest = after
+    notices = [p["text"] for p in periods]
     for r in undated:
         reason = "its original failed a check" if not r["available"] else "its period is unclear"
         notices.append(f"{r['name']} is listed last because {reason}.")
-    return {"items": dated + undated, "notices": notices}
+    view: dict[str, Any] = {"items": dated + undated, "notices": notices, "periods": periods}
+    view["anomalies"], view["compared"] = anomalies(view)
+    return view
 
 
 def cite(r: dict[str, Any]) -> dict[str, Any]:
@@ -104,6 +124,19 @@ def answer(view: dict[str, Any], question: str) -> dict[str, Any]:
     dated = [r for r in view["items"] if r["start"]]
     if kind is None:
         text = "I cannot answer that from your bill history. Try one of the suggested questions."
+        return {"answer": text, "citations": []}
+    if kind == "unusual":
+        found = view["anomalies"]
+        if found:
+            cites = {c["bill_id"]: c for a in found for c in a["citations"]}
+            return {"answer": " ".join(a["text"] for a in found), "citations": list(cites.values())}
+        if not view["compared"]:
+            text = "I cannot tell yet: no bill has an earlier bill with figures to compare."
+            return {"answer": text, "citations": []}
+        text = (
+            f"Nothing unusual: {view['compared']} bill(s) were compared with earlier bills, "
+            "and none crosses the usage, cost or export limits."
+        )
         return {"answer": text, "citations": []}
     if not dated:
         return {"answer": "No bill has a clear billing period yet.", "citations": []}
