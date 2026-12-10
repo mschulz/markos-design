@@ -11,46 +11,56 @@ from typing import Any
 from markos_runtime.knowledge.anomalies import cite, export_per_day, last_year, percent
 
 NOT_ESTABLISHED = "Not established"
+UNCOMPARED = "This bill is not compared: its billing period is not clear."
+FAILED = "This bill is not compared: its original failed its check."
+BEFORE_AND_LAST_YEAR = "the bill before, which covers the same months last year"
 
 
 def money(value: Decimal | str | None) -> str | None:
     return None if value is None else f"${Decimal(value).quantize(Decimal('0.01'))}"
 
 
-def figures(r: dict[str, Any]) -> dict[str, str | None]:
-    kwh = r["kwh_per_day"]
+def figures(r: dict[str, Any]) -> dict[str, tuple[Decimal | None, str | None]]:
+    """Each figure as (unrounded value to compare, text to show)."""
+    kwh = None if r["kwh_per_day"] is None else Decimal(r["kwh_per_day"])
+    cost = None if r["cost_per_day"] is None else Decimal(r["cost_per_day"])
+    export = export_per_day(r)
+    total = r["figures"]["bill_total"]["value"]
+    total = None if total is None else Decimal(total)
     return {
-        "Cost a day": money(r["cost_per_day"]),
-        "Electricity a day": None if kwh is None else f"{kwh} kWh",
-        "Export credit a day": money(export_per_day(r)),
-        "Bill total": money(r["figures"]["bill_total"]["value"]),
+        "Cost a day": (cost, money(cost)),
+        "Electricity a day": (kwh, None if kwh is None else f"{r['kwh_per_day']} kWh"),
+        "Export credit a day": (export, money(export)),
+        "Bill total": (total, money(total)),
     }
 
 
-def number(text: str) -> Decimal:
-    return Decimal(text.lstrip("$").removesuffix(" kWh"))
+def change(a: Decimal, c: Decimal) -> str:
+    if c == a:
+        return "No change"
+    if a == 0:
+        return "No percentage: the earlier figure is zero"
+    shown = percent((c - a) / a)
+    return ("Up " if c > a else "Down ") + ("less than 1%" if shown == "0%" else shown)
 
 
 def compare(r: dict[str, Any], b: dict[str, Any], against: str) -> dict[str, Any]:
     rows = []
     then_figures = figures(b)
-    for name, now in figures(r).items():
-        then = then_figures[name]
-        change = NOT_ESTABLISHED
+    for name, (now, now_text) in figures(r).items():
+        then, then_text = then_figures[name]
+        result = NOT_ESTABLISHED
         if now is not None and then is not None:
-            a, c = number(then), number(now)
-            if a == 0:
-                change = "No percentage: the earlier figure is zero"
-            elif c == a:
-                change = "No change"
+            if name == "Bill total" and r["days"] != b["days"]:
+                result = "Not compared: the periods have different lengths"
             else:
-                change = ("Up " if c > a else "Down ") + percent((c - a) / a)
+                result = change(then, now)
         rows.append(
             {
                 "figure": name,
-                "this_bill": now or NOT_ESTABLISHED,
-                "earlier": then or NOT_ESTABLISHED,
-                "change": change,
+                "this_bill": now_text or NOT_ESTABLISHED,
+                "earlier": then_text or NOT_ESTABLISHED,
+                "change": result,
             }
         )
     return {"against": against, "bill": cite(b), "review": b["review"], "rows": rows}
@@ -64,7 +74,7 @@ def reports(view: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "review": r["review"],
             "comparisons": [],
             "anomalies": [],
-            "notices": ["This bill has no clear billing period, so it is not compared."],
+            "notices": [UNCOMPARED if r["available"] else FAILED],
         }
     for i, r in enumerate(dated):
         earlier = dated[:i]
@@ -73,12 +83,15 @@ def reports(view: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if not earlier:
             report["notices"].append("No earlier bill to compare with.")
             continue
-        report["comparisons"].append(compare(r, earlier[-1], "the bill before"))
         seasonal = last_year(r, earlier)
-        if seasonal is None:
-            report["notices"].append("No bill covers the same months last year.")
-        elif seasonal is not earlier[-1]:
-            report["comparisons"].append(compare(r, seasonal, "the same months last year"))
+        if seasonal is earlier[-1]:
+            report["comparisons"].append(compare(r, seasonal, BEFORE_AND_LAST_YEAR))
+        else:
+            report["comparisons"].append(compare(r, earlier[-1], "the bill before"))
+            if seasonal is None:
+                report["notices"].append("No bill covers the same months last year.")
+            else:
+                report["comparisons"].append(compare(r, seasonal, "the same months last year"))
         if any(c["review"] for c in report["comparisons"]):
             report["notices"].append("Needs review: an earlier bill has open review notes.")
     for a in view["anomalies"]:

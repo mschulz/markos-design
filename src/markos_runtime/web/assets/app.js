@@ -327,9 +327,32 @@
     await api(scoped("/api/v1/bills/" + id + "/delete"), {schema_version: 1});
     await billsPage(); message("Bill deleted. Its original, figures and corrections are erased.");
   }
+  async function compare(id, region) {
+    const report = (await api(scoped("/api/v1/bills/history"))).reports[id];
+    if (!region.isConnected) return;
+    region.replaceChildren();
+    for (const note of report.review) region.append(node("p", "About this bill: " + note));
+    for (const notice of report.notices) region.append(node("p", notice));
+    for (const text of report.anomalies) region.append(node("p", "Unusual: " + text));
+    for (const comparison of report.comparisons) {
+      const heading = node("p", "Against " + comparison.against + ": ");
+      heading.append(button(comparison.bill.name + " (" + comparison.bill.period + ")", () => showBill(comparison.bill.bill_id)));
+      region.append(heading);
+      for (const note of comparison.review) region.append(node("p", "About that bill: " + note));
+      const table = node("table"), head = node("tr");
+      for (const title of ["Figure", "This bill", "Earlier bill", "Change"]) head.append(node("th", title, {scope: "col"}));
+      table.append(head);
+      for (const row of comparison.rows) {
+        const tr = node("tr");
+        for (const cell of [row.figure, row.this_bill, row.earlier, row.change]) tr.append(node("td", cell));
+        table.append(tr);
+      }
+      region.append(table);
+    }
+  }
   async function showBill(id) {
     const region = document.getElementById("bill-detail");
-    const [bill, history] = await Promise.all([api(scoped("/api/v1/bills/" + id)), api(scoped("/api/v1/bills/history"))]);
+    const bill = await api(scoped("/api/v1/bills/" + id));
     if (!region.isConnected) return;
     region.replaceChildren(node("h2", bill.name));
     for (const notice of bill.effective.notices) region.append(node("p", notice));
@@ -349,26 +372,8 @@
       if (can("operator")) card.append(correction(id, fact, history.length && history[history.length - 1].value !== null));
       region.append(card);
     });
-    const report = history.reports[id];
-    region.append(node("h3", "Compared with earlier bills"));
-    for (const note of report.review) region.append(node("p", "This bill " + note.charAt(0).toLowerCase() + note.slice(1)));
-    for (const notice of report.notices) region.append(node("p", notice));
-    for (const text of report.anomalies) region.append(node("p", "Unusual: " + text));
-    for (const comparison of report.comparisons) {
-      const heading = node("p", "Against " + comparison.against + ": ");
-      heading.append(button(comparison.bill.name + " (" + comparison.bill.period + ")", () => showBill(comparison.bill.bill_id)));
-      region.append(heading);
-      for (const note of comparison.review) region.append(node("p", "That bill " + note.charAt(0).toLowerCase() + note.slice(1)));
-      const table = node("table"), head = node("tr");
-      for (const title of ["Figure", "This bill", "Earlier bill", "Change"]) head.append(node("th", title, {scope: "col"}));
-      table.append(head);
-      for (const row of comparison.rows) {
-        const tr = node("tr");
-        for (const cell of [row.figure, row.this_bill, row.earlier, row.change]) tr.append(node("td", cell));
-        table.append(tr);
-      }
-      region.append(table);
-    }
+    const compared = node("section", undefined, {"aria-label": "Compared with earlier bills", "aria-live": "polite"});
+    region.append(node("h3", "Compared with earlier bills"), button("Compare with earlier bills", () => compare(id, compared)), compared);
     const answers = node("section", undefined, {"aria-label": "Bill answer", "aria-live": "polite"});
     region.append(node("h3", "Ask about this bill"));
     const ask = async question => {

@@ -2,9 +2,11 @@
 
 ## M4-B: per-bill comparison report
 
-- Each bill page shows "Compared with earlier bills": cost a day, electricity a
-  day, export credit a day and bill total, against the bill before and the bill
-  for the same months last year. Each row shows the change.
+- Each bill page has a "Compare with earlier bills" button. It shows cost a
+  day, electricity a day, export credit a day and bill total, against the bill
+  before and the bill for the same months last year. Each row shows the change.
+  The page loads the bill history only when you press the button.
+- The bill total is compared only when both periods have the same length.
 - A figure that is not established shows "Not established" and is not compared.
   Review notes on this bill or on an earlier bill are shown next to the
   comparison. Unusual changes from M4-A are listed, and earlier bills are linked.
