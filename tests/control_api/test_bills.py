@@ -141,7 +141,7 @@ def test_pdf_bill_upload_limits_page_citations_and_tamper_check(
             status, saved = await sender.call("POST", upload, headers=pdf, raw=amber_pdf())
             assert status == 201, saved
             assert saved["name"] == "November Amber"
-            assert saved["report"]["extractor"] == "amber-pdf-v1"
+            assert saved["report"]["extractor"] == "amber-pdf-v2"
             assert {f["state"] for f in saved["report"]["facts"]} == {"found"}
             path = "/api/v1/bills/" + saved["bill_id"]
             viewer = WebBrowserClient(server["port"], server["cert"])

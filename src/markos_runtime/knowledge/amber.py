@@ -42,6 +42,17 @@ OTHER = [
     r"(?P<period>[0-9]{2}/[0-9]{2}/[0-9]{4} *[-–]? *[0-9]{2}/[0-9]{2}/[0-9]{4})",
     rf"BILL TOTAL {amount('total_due')}",
 ]
+# v2 also reads the February to July 2026 layout: page 2 is titled "Your Simple Bill", the fee
+# line says "Amber Fee", and the period line starts "Billing Period: N Days".
+# v1 stays unchanged, so bills stored with it still match when read again.
+SUMMARY_TITLES_V2 = {SUMMARY_TITLE, "Your Simple Bill"}
+CHARGES_V2 = [
+    rf"Amber (?:Monthly Subscription|Membership|Fee) {amount('subscription')}"
+    if p.startswith("Amber ")
+    else p
+    for p in CHARGES
+]
+OTHER_V2 = [f"(?:Billing Period: [0-9]+ Days )?{OTHER[0]}", OTHER[1]]
 
 LABELS: dict[BillKey, str] = {
     "period": "Billing period",
@@ -108,16 +119,24 @@ def due_date(value: str) -> str | None:
         return None
 
 
-def read_summary(page: str, number: int, found: Found) -> list[str]:
+def unspace_v2(line: str) -> str:
+    """As `unspace`, and every private-use code point becomes a space."""
+    return unspace(re.sub("[\ue000-\uf8ff]", " ", line))
+
+
+def read_summary(page: str, number: int, found: Found, version: int = 1) -> list[str]:
     """Record summary facts from one page. Returns the summary lines it did not recognise."""
+    norm, charges, other = (
+        (unspace_v2, CHARGES_V2, OTHER_V2) if version == 2 else (unspace, CHARGES, OTHER)
+    )
     unknown: list[str] = []
     section: list[str] | None = None
     for n, quote in enumerate(page.splitlines(), 1):
-        line = unspace(quote)
+        line = norm(quote)
         if line in {"CHARGES SUMMARY", "CREDITS SUMMARY"}:
-            section = CHARGES if line == "CHARGES SUMMARY" else CREDITS
+            section = charges if line == "CHARGES SUMMARY" else CREDITS
             continue
-        match = next((m for p in (section or []) + OTHER if (m := re.fullmatch(p, line))), None)
+        match = next((m for p in (section or []) + other if (m := re.fullmatch(p, line))), None)
         if match is None:
             if section is not None and line not in COLUMN_HEADERS:
                 unknown.append(f"page {number} line {n}: {quote.strip()}")
@@ -212,16 +231,19 @@ def reconcile(facts: list[Fact], notices: list[str], unknown: list[str]) -> list
     ]
 
 
-def extract_amber(pages: list[str], source_sha256: str) -> BillFacts:
+def extract_amber(pages: list[str], source_sha256: str, version: int = 1) -> BillFacts:
     found: Found = {key: [] for key in LABELS}
     notices = [
         "Figures are extracted from the Amber Electric bill PDF. Check them against the original.",
         "Amounts are AUD: Amber Electric is an Australian retailer and its bills show GST.",
     ]
-    summaries = [i for i, page in enumerate(pages, 1) if page.splitlines()[:1] == [SUMMARY_TITLE]]
+    titles = SUMMARY_TITLES_V2 if version == 2 else {SUMMARY_TITLE}
+    summaries = [
+        i for i, page in enumerate(pages, 1) if page.splitlines()[:1] in [[t] for t in titles]
+    ]
     unknown: list[str] = []
     if len(summaries) == 1:
-        unknown = read_summary(pages[summaries[0] - 1], summaries[0], found)
+        unknown = read_summary(pages[summaries[0] - 1], summaries[0], found, version)
     else:
         notices.append("Needs review: the bill summary page was not found exactly once.")
     if pages:
@@ -229,8 +251,12 @@ def extract_amber(pages: list[str], source_sha256: str) -> BillFacts:
     facts = reconcile([fact(key, found[key]) for key in LABELS], notices, unknown)
     return BillFacts(
         schema_version=1,
-        extractor="amber-pdf-v1",
+        extractor="amber-pdf-v2" if version == 2 else "amber-pdf-v1",
         source_sha256=source_sha256,
         facts=facts,
         notices=notices,
     )
+
+
+def extract_amber_v2(pages: list[str], source_sha256: str) -> BillFacts:
+    return extract_amber(pages, source_sha256, version=2)

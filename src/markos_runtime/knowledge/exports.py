@@ -7,22 +7,30 @@ again on the original and must get the same facts. Only Origin and Amber PDF bil
 import re
 from decimal import Decimal
 
-from markos_runtime.knowledge.amber import RATE, SUMMARY_TITLE, amount, unspace
+from markos_runtime.knowledge.amber import (
+    RATE,
+    SUMMARY_TITLE,
+    SUMMARY_TITLES_V2,
+    amount,
+    unspace,
+    unspace_v2,
+)
 from markos_runtime.knowledge.bills import Evidence, Fact, FactState
 from markos_runtime.knowledge.origin import Reader
 
 KIND = "exports-v1"
-READERS = {"origin-pdf-v1", "amber-pdf-v1"}
+READERS = {"origin-pdf-v1", "amber-pdf-v1", "amber-pdf-v2"}
 AMBER = re.compile(rf"Solar Exports (?P<kwh>{RATE}) kWh {RATE} \$/kWh {amount('credit')}")
 
 
-def amber_exports(pages: list[str]) -> list[tuple[Decimal, Evidence]]:
+def amber_exports(pages: list[str], v2: bool = False) -> list[tuple[Decimal, Evidence]]:
+    titles, norm = (SUMMARY_TITLES_V2, unspace_v2) if v2 else ({SUMMARY_TITLE}, unspace)
     found = []
     for number, page in enumerate(pages, 1):
-        if page.splitlines()[:1] != [SUMMARY_TITLE]:
+        if page.splitlines()[:1] not in [[t] for t in titles]:
             continue
         for n, quote in enumerate(page.splitlines(), 1):
-            match = AMBER.fullmatch(unspace(quote))
+            match = AMBER.fullmatch(norm(quote))
             if match:
                 evidence = Evidence(schema_version=1, page=number, line=n, quote=quote)
                 found.append((Decimal(match["kwh"]), evidence))
@@ -40,10 +48,10 @@ def exports(extractor: str, pages: list[str]) -> list[Fact]:
         found = reader.exported
         value = sum((v for v, _ in found), Decimal(0))
     else:
-        found = amber_exports(pages)
+        found = amber_exports(pages, extractor == "amber-pdf-v2")
         value = found[0][0] if found else Decimal(0)
     state: FactState = "found" if found else "missing"
-    if extractor == "amber-pdf-v1" and len({v for v, _ in found}) > 1:
+    if extractor.startswith("amber-") and len({v for v, _ in found}) > 1:
         state = "conflicting"
     fact = Fact(
         schema_version=1,

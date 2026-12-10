@@ -637,7 +637,7 @@ def test_migration_upgrade_preserves_populated_m0_and_checksums(
             )
             assert conn.execute(
                 "SELECT count(*) FROM markos_runtime.schema_migrations"
-            ).fetchone() == (29,)
+            ).fetchone() == (30,)
 
     asyncio.run(scenario())
 

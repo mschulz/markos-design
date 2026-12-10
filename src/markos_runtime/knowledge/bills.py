@@ -114,7 +114,9 @@ class Fact(ControlValue):
 
 
 class BillFacts(ControlValue):
-    extractor: Literal["bill-text-v1", "amber-pdf-v1", "origin-pdf-v1"] = "bill-text-v1"
+    extractor: Literal["bill-text-v1", "amber-pdf-v1", "amber-pdf-v2", "origin-pdf-v1"] = (
+        "bill-text-v1"
+    )
     source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     facts: list[Fact]
     notices: list[str]
