@@ -575,6 +575,14 @@ pass before production:
 
 Accepted architecture is not deployment authorization.
 
+Owner decision, 2026-12-10 (K2): a third exception. Bill page text may go, unredacted, to
+the Anthropic API so Claude can propose cited figures for bills the fixed readers cannot
+read. Code checks every figure: the quote is the cited line, the value is in the quote, and
+the supplier's totals add up. Claude never decides that a figure is correct. Claude is called
+only when a fixed reader leaves a figure in "Needs review". The owner stores the API key with
+`put-secret anthropic-api-key`. Slice 1, `provision.sh probe-claude-reader`, stores nothing
+and prints only check counts.
+
 ## Containers are minimal and health is private
 
 Images hold only the independent project: no archive, tests, migration role,
