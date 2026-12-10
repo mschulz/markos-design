@@ -103,6 +103,8 @@ class Reader:
             key: [] for key in LABELS
         }
         self.kwh: list[tuple[Decimal, Evidence]] = []
+        # Exported kWh per exports row; only knowledge/exports.py reads it, not the report.
+        self.exported: list[tuple[Decimal, Evidence]] = []
         self.problems: list[str] = []
         self.balance_parts: list[tuple[str, Decimal]] = []
         self.payments: list[Decimal] = []
@@ -269,6 +271,8 @@ class Reader:
         table.append(amount)
         if key == "usage_charge" and cells[0] is not None:
             self.kwh.append((Decimal(units["n"]), cells[0].evidence()))
+        if key == "export_credit" and cells[0] is not None:
+            self.exported.append((Decimal(units["n"]), cells[0].evidence()))
         if key != "export_credit":  # The exports fact comes from each table's total.
             self.add(key, amount, cells[2])
         return j + 3

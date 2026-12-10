@@ -285,7 +285,7 @@
     region.replaceChildren(node("h2", "Bill history"), node("p", "Costs include GST. Per-day figures count the first and last day of each period."));
     for (const notice of history.notices) region.append(node("p", notice));
     const table = node("table"), head = node("tr");
-    for (const title of ["Bill", "Supplier", "Period", "Days", "Bill total", "Per day", "Used", "kWh a day", "Export credit"]) head.append(node("th", title, {scope: "col"}));
+    for (const title of ["Bill", "Supplier", "Period", "Days", "Bill total", "Per day", "Used", "kWh a day", "Export credit", "Solar exported"]) head.append(node("th", title, {scope: "col"}));
     table.append(head);
     const figure = (item, name, unit) => {
       const value = item.figures[name];
@@ -296,14 +296,23 @@
       const tr = node("tr"), name = node("td");
       name.append(button(item.name + (item.corrected ? " (corrected)" : ""), () => showBill(item.bill_id)));
       tr.append(name);
-      if (!item.available) { tr.append(node("td", "Original failed its check", {colspan: "8"})); table.append(tr); continue; }
+      if (!item.available) { tr.append(node("td", "Original failed its check", {colspan: "9"})); table.append(tr); continue; }
       const cells = [item.supplier, item.start ? item.start + " to " + item.end : "Not established", item.days ?? "",
         figure(item, "bill_total", "AUD"), item.cost_per_day === null ? "Not established" : "$" + item.cost_per_day,
-        figure(item, "usage_kwh", "kWh"), item.kwh_per_day ?? "Not established", figure(item, "export_credit", "AUD")];
+        figure(item, "usage_kwh", "kWh"), item.kwh_per_day ?? "Not established", figure(item, "export_credit", "AUD"),
+        item.export_kwh !== null ? item.export_kwh + " kWh" : item.exports_pending ? "Not read yet" : "Not established"];
       for (const cell of cells) tr.append(node("td", String(cell)));
       table.append(tr);
     }
     region.append(table);
+    const unread = me.plan_review_available ? history.items.filter(item => item.exports_pending) : [];
+    if (unread.length && can("operator")) {
+      region.append(node("p", unread.length + " bill(s) have not had their solar exports read. Reading checks each original again."));
+      region.append(button("Read solar exports", async () => {
+        for (const item of unread) await api(scoped("/api/v1/bills/" + item.bill_id + "/exports"), {schema_version: 1});
+        await showHistory(); message("Solar exports read. The stored bill figures are unchanged.");
+      }));
+    }
     region.append(node("h3", "Unusual bills"));
     if (!history.anomalies.length) region.append(node("p", "Nothing unusual."));
     for (const anomaly of history.anomalies) {
@@ -311,6 +320,7 @@
       for (const citation of anomaly.citations) { item.append(" "); item.append(button("Open " + citation.name, () => showBill(citation.bill_id))); }
       region.append(item);
     }
+    if (me.plan_review_available) region.append(planReview());
     const answers = node("section", undefined, {"aria-label": "History answer", "aria-live": "polite"});
     region.append(node("h3", "Ask about your bill history"));
     const ask = async question => {
@@ -322,6 +332,39 @@
     for (const question of ["How much electricity did I use each period?", "How has my bill changed?", "Is anything unusual?"])
       region.append(button(question, () => ask(question)));
     region.append(answers);
+  }
+  function planReview() {
+    const section = node("section", undefined, {"aria-label": "Compare with another plan"});
+    const results = node("div", undefined, {"aria-live": "polite"});
+    const form = node("form");
+    section.append(node("h3", "Compare with another plan"), node("p", "Enter a plan's published rates, including GST. MarkOS works out what each bill would have cost. Nothing is saved."), form, results);
+    const name = field(form, "Plan name", "plan-name", "text", 60);
+    const rate = (label, key) => { const input = field(form, label, key, "text", 9); input.inputMode = "decimal"; return input; };
+    const usage = rate("Usage rate (cents per kWh)", "plan-usage");
+    const supply = rate("Daily supply charge (cents per day)", "plan-supply");
+    const feedIn = rate("Solar feed-in rate (cents per kWh)", "plan-feed-in");
+    const subscription = rate("Subscription ($ per month, 0 if none)", "plan-subscription");
+    subscription.value = "0";
+    form.append(node("button", "Compare", {type: "submit"}));
+    form.onsubmit = event => { event.preventDefault(); run(async () => {
+      const result = await api(scoped("/api/v1/bills/history/plan"), {schema_version: 1, name: name.value,
+        usage_cents_per_kwh: usage.value, supply_cents_per_day: supply.value, feed_in_cents_per_kwh: feedIn.value,
+        subscription_per_month: subscription.value});
+      if (!results.isConnected) return;
+      results.replaceChildren(node("p", result.summary));
+      const table = node("table"), head = node("tr");
+      for (const title of ["Bill", "Period", "Billed", "At entered rates", "Difference"]) head.append(node("th", title, {scope: "col"}));
+      table.append(head);
+      for (const row of result.rows) {
+        const tr = node("tr");
+        const cells = [row.bill.name, row.bill.period, row.actual ?? "Not established", row.estimate ?? row.note, row.difference ?? ""];
+        for (const cell of cells) tr.append(node("td", cell));
+        table.append(tr);
+      }
+      results.append(table);
+      for (const note of result.notes) results.append(node("p", note));
+    }); };
+    return section;
   }
   async function deleteBill(id) {
     await api(scoped("/api/v1/bills/" + id + "/delete"), {schema_version: 1});

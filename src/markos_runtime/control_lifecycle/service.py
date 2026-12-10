@@ -400,11 +400,16 @@ class ControlService:
                             **routes,
                             "bill_profile": "bill-text-v1",
                             "production_profile": "control-process-production-v1",
+                            "plan_review_enabled": cfg.plan_review_enabled,
                         }
                     )
                 elif objects is not None:
                     profile = SyntheticBillApiConfig.model_validate(
-                        {**routes, "bill_profile": "bill-text-v1"}
+                        {
+                            **routes,
+                            "bill_profile": "bill-text-v1",
+                            "plan_review_enabled": cfg.plan_review_enabled,
+                        }
                     )
                 else:
                     profile = SyntheticGovernanceApiConfig.model_validate(routes)

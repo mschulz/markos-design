@@ -164,6 +164,7 @@ class ProductionServiceConfig(ControlValue):
         default=None, min_length=1, max_length=100
     )
     mail_enabled: bool = False
+    plan_review_enabled: bool = False
     mail_database_secret_ref: ControlSecretRef = "MARKOS_CONTROL_MAIL_DATABASE_DSN"
     mail_token_key_secret_ref: ControlSecretRef = "MARKOS_CONTROL_MAIL_TOKEN_KEY"
     mail_worker_public_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{43}=$")

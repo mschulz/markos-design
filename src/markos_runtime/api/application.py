@@ -397,7 +397,7 @@ def create_app(
 
         if not isinstance(bill_objects, (BillObjects, SpacesObjects, MirroredObjects)):
             raise ValueError("explicit private bill object adapter required")
-        bills = BillRoutes(api, bill_objects)
+        bills = BillRoutes(api, bill_objects, config.plan_review_enabled)
     elif bill_objects is not None:
         raise ValueError("bill objects require the explicit bill profile")
     # The tombstone log lives beside the bill originals, outside the database.
@@ -466,6 +466,7 @@ def create_app(
         if binding["kind"] == "browser":
             result["csrf_token"] = api.codec.lookup("csrf", raw)
         result["bill_knowledge_available"] = bills is not None
+        result["plan_review_available"] = bills is not None and bills.plan_review
         result["mail_available"] = mail_connect is not None
         if governance is not None:
             from markos_runtime.contracts.governance import SCHEMA_SHA256
