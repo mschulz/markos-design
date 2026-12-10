@@ -1,5 +1,14 @@
 # Changelog
 
+## Bill history fixes
+
+- "How has my bill changed?" compares the bill that ends last with the bill
+  that ends last before it. Before, it took the last two bills with a total in
+  start-date order, so it could name the wrong bills. If either of the two has
+  no established total, the answer says so and does not compare.
+- The history table keeps "(corrected)" on a bill after a correction whose
+  totals do not add up.
+
 ## M4-B: per-bill comparison report
 
 - Each bill page has a "Compare with earlier bills" button. It shows cost a

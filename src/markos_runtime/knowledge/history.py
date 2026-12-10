@@ -57,7 +57,8 @@ def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
     if report is None:
         return out
     states = {f.key: f.state for f in report.facts}
-    out["corrected"] = "corrected" in states.values()
+    # The notice stays when failed totals turn corrected figures into "unreconciled".
+    out["corrected"] = any(n.startswith("You corrected ") for n in report.notices)
     out["review"] = [n for n in report.notices if n.startswith("Needs review")]
     if "The totals add up using your corrections." in report.notices:
         out["review"] = []  # The stored extraction notes are settled by the corrections.
@@ -153,13 +154,19 @@ def answer(view: dict[str, Any], question: str) -> dict[str, Any]:
                 kwh = r["figures"]["usage_kwh"]["value"]
                 parts.append(f"{label}: {kwh} kWh, {r['kwh_per_day']} kWh a day.")
         return {"answer": " ".join(parts), "citations": [cite(r) for r in dated]}
-    costed = [r for r in dated if r["cost_per_day"] is not None]
-    if len(costed) < 2:
+    if len(dated) < 2:
+        return {"answer": "Only one bill has a clear period, so I cannot compare.", "citations": []}
+    # The bill that ends last, then the one that ends last before it; a later upload wins a tie.
+    latest = max(reversed(dated), key=lambda r: r["end"])
+    earlier = max(reversed([r for r in dated if r is not latest]), key=lambda r: r["end"])
+    unknown = [r for r in (earlier, latest) if r["cost_per_day"] is None]
+    if unknown:
+        names = " and ".join(f"{r['name']} ({r['start']} to {r['end']})" for r in unknown)
+        verb = "has" if len(unknown) == 1 else "have"
         return {
-            "answer": "Fewer than two bills have an established total, so I cannot compare them.",
-            "citations": [cite(r) for r in costed],
+            "answer": f"I cannot compare the last two bills: {names} {verb} no established total.",
+            "citations": [cite(r) for r in unknown],
         }
-    earlier, latest = costed[-2], costed[-1]
     a, b = Decimal(earlier["cost_per_day"]), Decimal(latest["cost_per_day"])
     change = b - a
     direction = "more" if change > 0 else "less" if change < 0 else "the same"
