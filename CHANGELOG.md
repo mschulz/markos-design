@@ -1,5 +1,10 @@
 # Changelog
 
+## Docs: M4 status
+
+- The roadmap and CLAUDE.md record M4 as done and deployed, M3 as next, and
+  0030 as the next migration.
+
 ## M4-C: solar exports and plan review
 
 - Migration 0029 adds `bill_extractions`: later readers store their facts
