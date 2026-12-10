@@ -155,7 +155,8 @@ def answer(view: dict[str, Any], question: str) -> dict[str, Any]:
                 parts.append(f"{label}: {kwh} kWh, {r['kwh_per_day']} kWh a day.")
         return {"answer": " ".join(parts), "citations": [cite(r) for r in dated]}
     if len(dated) < 2:
-        return {"answer": "Only one bill has a clear period, so I cannot compare.", "citations": []}
+        text = "Fewer than two bills have a clear period and a total, so I cannot compare them."
+        return {"answer": text, "citations": []}
     # The bill that ends last, then the one that ends last before it; a later upload wins a tie.
     latest = max(reversed(dated), key=lambda r: r["end"])
     earlier = max(reversed([r for r in dated if r is not latest]), key=lambda r: r["end"])
