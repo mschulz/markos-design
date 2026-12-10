@@ -10,9 +10,9 @@ is user-facing: keep implementation detail out of it.
 MarkOS is a personal knowledge base and agent system. It runs in production on
 one DigitalOcean Droplet (`docs/m7-production.md`). The electricity-bill
 workflow (K1, `docs/k1-bill-knowledge.md`) and Gmail bill import (M2,
-`docs/m2-gmail.md`) are live with real data. **Current priority: operations
-hardening:** a backup of bill originals in Spaces, then alerts. Status and
-order: `docs/roadmap.md`. Broad classification (M3) and real agents come later.
+`docs/m2-gmail.md`) are live with real data, as are M4 electricity history, reports and plan review.
+**Next: M3 classification,** after an owner decision. Status and order:
+`docs/roadmap.md`. Real agents come later.
 
 **All code is in `src/markos_runtime/`** (one `pyproject.toml` and `uv.lock`
 at the repo root). Migrations are in `infrastructure/migrations/`.
@@ -42,7 +42,7 @@ independent event-driven runtime
 
 ## Database
 
-- **Migrations are append-only.** Never edit `0001`–`0028`; the next is `0029`.
+- **Migrations are append-only.** Never edit `0001`–`0029`; the next is `0030`.
   → decisions: Migrations are append-only and checksummed
 - **Runtime processes never run migrations**; only the migration-role API does.
   → decisions: Runtime processes never run migrations

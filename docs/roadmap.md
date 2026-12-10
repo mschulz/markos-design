@@ -26,13 +26,17 @@ Use `markos-design` for code, tests, infrastructure and docs together. Leave `ma
 
 The runtime (`src/markos_runtime/`) is a separate project with its own lock and tests. The first gate forbids imports/dependencies on the old package, DuckDB or note-tree configuration. No bulk deletion or code relocation occurs in this documentation PR.
 
-## Current status — 2026-12-02
+## Current status — 2026-12-10
 
 - **Live in production:** K1 bill knowledge (text and PDF bills, page citations, corrections, history, deletion), M2 Gmail bill import from one label, and the M7 production profile (DigitalOcean Droplet, Google sign-in, Supabase PostgreSQL, Spaces, Caddy HTTPS).
 - **Operations hardening,** owner decision 2026-12-01:
   1. Done 2026-12-02: bill originals are copied to a second Spaces bucket in `sgp1` ([m7-runbook.md](m7-runbook.md), step 12). Supabase keeps 7 daily database backups.
   2. Done 2026-12-02: alerts through Healthchecks.io check-ins, plus DigitalOcean uptime and resource alerts ([m7-runbook.md](m7-runbook.md), step 13).
-- **After that:** M4 electricity history and reports, then M3 classification. M3 adds little while MarkOS reads only the electricity label.
+- **M4 electricity history and reports,** done and deployed 2026-12-10 ([k1-bill-knowledge.md](k1-bill-knowledge.md)):
+  - M4-A: unusual bills in the history, each explained and cited.
+  - M4-B: per-bill comparison with the bill before and the same months last year.
+  - M4-C: solar exported kWh as a later extraction (migration 0029), and plan review at rates the owner enters. Plan review has its own gate, `plan_review`, which is on in production.
+- **Next:** M3 classification. M3 adds little while MarkOS reads only the electricity label, so the owner decides first whether M3 or a new source comes next.
 
 ## Lean Knowledge Base priority — 2026-11-26 (historical)
 
