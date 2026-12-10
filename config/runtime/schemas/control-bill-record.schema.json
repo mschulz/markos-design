@@ -31,7 +31,8 @@
             "due_date",
             "meter_charge",
             "gst_included",
-            "brought_forward"
+            "brought_forward",
+            "export_kwh"
           ],
           "title": "Key",
           "type": "string"
@@ -66,6 +67,38 @@
         "created_at"
       ],
       "title": "BillCorrection",
+      "type": "object"
+    },
+    "BillExtraction": {
+      "additionalProperties": false,
+      "description": "A later, separately versioned reading of the original. The stored report is unchanged.",
+      "properties": {
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Facts",
+          "type": "array"
+        },
+        "kind": {
+          "const": "exports-v1",
+          "title": "Kind",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "facts"
+      ],
+      "title": "BillExtraction",
       "type": "object"
     },
     "BillFacts": {
@@ -183,7 +216,8 @@
             "due_date",
             "meter_charge",
             "gst_included",
-            "brought_forward"
+            "brought_forward",
+            "export_kwh"
           ],
           "title": "Key",
           "type": "string"
@@ -252,6 +286,14 @@
         "$ref": "#/$defs/BillCorrection"
       },
       "title": "Corrections",
+      "type": "array"
+    },
+    "extractions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BillExtraction"
+      },
+      "title": "Extractions",
       "type": "array"
     },
     "name": {

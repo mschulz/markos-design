@@ -72,6 +72,7 @@ class ControlServiceConfig(ControlValue):
     bill_objects_path: str | None = None
     # Mail is off unless set on the gateway and the mail process. Google is the fixture Google.
     mail_enabled: bool = False
+    plan_review_enabled: bool = False
     google_endpoint: str = "https://127.0.0.1:19445"
     google_client_id: str = Field(
         default="markos-fixture.apps.googleusercontent.test",

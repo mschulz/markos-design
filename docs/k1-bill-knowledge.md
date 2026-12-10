@@ -212,6 +212,27 @@ Deletion follows the decision *Deletion beats retention and leaves only a tombst
 
 Out of scope: mail-record deletion and backup expiry. A backup taken before deletion still holds the bill until it expires.
 
+## M4-C: solar exports and plan review
+
+**Later extractions.** A bill's stored report never changes. A new reader adds
+its facts as a separate record in `bill_extractions` (migration 0029), one row
+for each bill and kind. Each bill read checks every stored extraction against
+the original, as it checks the report. The first kind is `exports-v1`: solar
+exported kWh from Origin and Amber PDF bills, with page and line citations.
+Text bills have no exports reader. The history page shows a "Read solar
+exports" button while any bill has no `exports-v1` record yet.
+
+**Plan review.** On the history page, the owner enters another plan's usage
+rate, daily supply charge, feed-in rate and optional monthly subscription.
+For each bill the estimate is used kWh × usage rate + days × supply charge +
+subscription a day × days − exported kWh × feed-in rate. A bill without a clear
+period, used kWh, total or exported kWh shows "Not established". A bill with a
+non-zero demand charge shows "Not comparable". Neither is in the summary.
+Nothing is stored, and no rates are looked up or guessed.
+
+**Gate.** Plan review is off by default. Set `"plan_review": true` in the
+site configuration (`site.json`) to turn it on for the gateway.
+
 ## Bill arithmetic rules
 
 These rules hold for every stored report and for the effective view after corrections. Each rule names the tests that enforce it. Acceptance examples are in `tests/test_acceptance.py`. The owner approves their expected answers, and changes need the owner's approval.

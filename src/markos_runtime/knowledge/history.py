@@ -11,7 +11,8 @@ from typing import Any
 from uuid import UUID
 
 from markos_runtime.knowledge.anomalies import anomalies
-from markos_runtime.knowledge.bills import BillFacts, BillKey
+from markos_runtime.knowledge.bills import BillExtraction, BillFacts, BillKey
+from markos_runtime.knowledge.exports import KIND, READERS
 from markos_runtime.knowledge.report import reports
 
 SUPPLIERS = {"amber-pdf-v1": "Amber Electric", "origin-pdf-v1": "Origin Energy"}
@@ -38,7 +39,12 @@ def established(report: BillFacts, key: BillKey) -> str | None:
     return fact.value
 
 
-def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
+def row(
+    bill_id: UUID,
+    name: str,
+    report: BillFacts | None,
+    extractions: list[BillExtraction] | None = None,
+) -> dict[str, Any]:
     """One history row. `report` is None when the original bill failed its integrity check."""
     out: dict[str, Any] = {
         "bill_id": str(bill_id),
@@ -53,6 +59,8 @@ def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
         "kwh_per_day": None,
         "corrected": False,
         "review": [],
+        "export_kwh": None,
+        "exports_pending": False,
     }
     if report is None:
         return out
@@ -73,6 +81,11 @@ def row(bill_id: UUID, name: str, report: BillFacts | None) -> dict[str, Any]:
         value = established(report, key)
         state = states.get(key, "missing")
         out["figures"][name_] = {"value": value, "state": "found" if value else state}
+    exported = next((e.facts[0] for e in extractions or [] if e.kind == KIND), None)
+    if exported is not None and exported.state == "found":
+        out["export_kwh"] = exported.value
+    out["exports_pending"] = exported is None and report.extractor in READERS
+    out["demand_charge"] = established(report, "demand_charge")
     days = out["days"]
     total, kwh = out["figures"]["bill_total"]["value"], out["figures"]["usage_kwh"]["value"]
     if days and total is not None:

@@ -1,5 +1,18 @@
 # Changelog
 
+## M4-C: solar exports and plan review
+
+- Migration 0029 adds `bill_extractions`: later readers store their facts
+  beside a bill's report, which never changes. Every bill read checks them
+  against the original.
+- New reader `exports-v1` reads solar exported kWh from Origin and Amber PDF
+  bills. The history page has a "Read solar exports" button for bills not
+  read yet, and an exported kWh column.
+- Plan review: enter another plan's rates and see what each bill would have
+  cost, with the difference and a cited summary. Bills with missing figures
+  or a demand charge are left out and named. Nothing is stored.
+- Plan review has its own gate, `plan_review` in `site.json`, off by default.
+
 ## Bill history fixes
 
 - "How has my bill changed?" compares the bill that ends last with the bill

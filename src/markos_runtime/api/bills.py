@@ -23,10 +23,12 @@ from markos_runtime.knowledge.bills import (
     plain_text,
 )
 from markos_runtime.knowledge.corrections import CorrectionRequest, effective, normalise
+from markos_runtime.knowledge.exports import KIND, exports
 from markos_runtime.knowledge.history import answer as history_answer
 from markos_runtime.knowledge.history import history, row
 from markos_runtime.knowledge.objects import BillObjectError, BillStore, log_store_failure
 from markos_runtime.knowledge.pdf import PdfError, read_pages
+from markos_runtime.knowledge.plans import PlanRates, review
 from markos_runtime.knowledge.profiles import PDF_PROFILES
 
 PDF_PATH = "/api/v1/bills/pdf"
@@ -86,8 +88,9 @@ def present(record: dict[str, Any]) -> dict[str, Any]:
 
 
 class BillRoutes:
-    def __init__(self, api: Any, objects: BillStore) -> None:
+    def __init__(self, api: Any, objects: BillStore, plan_review: bool = False) -> None:
         self.api, self.objects = api, objects
+        self.plan_review = plan_review
         self.cache = PageCache()
 
     async def handle(self, request: Any, body: bytes) -> Any:
@@ -112,6 +115,7 @@ class BillRoutes:
             and (
                 path in {"/api/v1/bills", PDF_PATH}
                 or path.endswith("/corrections")
+                or path.endswith("/exports")
                 or path.endswith("/delete")
             ),
         )
@@ -154,12 +158,16 @@ class BillRoutes:
             return JSONResponse(present(result), status_code=201)
         if path == HISTORY_PATH and method == "GET":
             return JSONResponse(await self.history(ctx, owner, domain))
+        if path == HISTORY_PATH + "/plan" and method == "POST" and self.plan_review:
+            plan = PlanRates.from_wire(body)
+            return JSONResponse(review(await self.history(ctx, owner, domain), plan))
         if path == HISTORY_PATH + "/questions" and method == "POST":
             question = BillQuestion.from_wire(body)
             view = await self.history(ctx, owner, domain)
             return JSONResponse(history_answer(view, question.question))
         match = re.fullmatch(
-            r"/api/v1/bills/([a-f0-9-]{36})(/source|/questions|/corrections|/delete)?", path
+            r"/api/v1/bills/([a-f0-9-]{36})(/source|/questions|/corrections|/exports|/delete)?",
+            path,
         )
         if not match:
             raise ApiFault("not-found", 404)
@@ -203,6 +211,27 @@ class BillRoutes:
         )
         if bill.report != current:
             raise ApiFault("bill-evidence-unavailable", 503)
+        # Later extractions are rechecked against the original the same way.
+        read_exports = exports(bill.report.extractor, pages) if pdf else []
+        for extraction in bill.extractions:
+            if extraction.kind == KIND and extraction.facts != read_exports:
+                raise ApiFault("bill-evidence-unavailable", 503)
+        if match[2] == "/exports" and method == "POST":
+            if not self.plan_review:
+                raise ApiFault("not-found", 404)
+            if not read_exports:
+                raise ApiFault("invalid", 400)
+            result = await api.store._call(
+                "add_bill_extraction",
+                ctx.session_id,
+                ctx.lookup_hash,
+                owner,
+                domain,
+                bill_id,
+                KIND,
+                Jsonb([f.model_dump(mode="json") for f in read_exports]),
+            )
+            return JSONResponse(present(result), status_code=201)
         if match[2] == "/questions" and method == "POST":
             question = BillQuestion.from_wire(body)
             return JSONResponse(answer(effective(bill.report, bill.corrections), question.question))
@@ -295,7 +324,7 @@ class BillRoutes:
             except (BillObjectError, OSError) as error:
                 log_store_failure("history", error)
                 view = None
-            rows.append(row(bill.bill_id, bill.name, view))
+            rows.append(row(bill.bill_id, bill.name, view, bill.extractions))
         return history(rows)
 
     async def import_pdf(self, ctx: Any, owner: UUID, domain: str, name: str, body: bytes) -> Any:

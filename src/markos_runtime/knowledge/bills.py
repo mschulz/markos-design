@@ -32,6 +32,8 @@ BillKey = Literal[
     "meter_charge",
     "gst_included",
     "brought_forward",
+    # Later extractions (knowledge/exports.py) add these beside the stored report.
+    "export_kwh",
 ]
 # "corrected" appears only in the effective view (knowledge/corrections.py), never when stored.
 FactState = Literal["found", "missing", "conflicting", "invalid", "unreconciled", "corrected"]
@@ -126,12 +128,20 @@ class BillCorrection(ControlValue):
     created_at: datetime
 
 
+class BillExtraction(ControlValue):
+    """A later, separately versioned reading of the original. The stored report is unchanged."""
+
+    kind: Literal["exports-v1"]
+    facts: list[Fact] = Field(min_length=1, max_length=8)
+
+
 class BillRecord(ControlValue):
     bill_id: UUID
     name: str
     source_sha256: str
     report: BillFacts
     corrections: list[BillCorrection] = []
+    extractions: list[BillExtraction] = []
 
 
 def extract(text: str) -> BillFacts:

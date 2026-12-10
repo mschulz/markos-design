@@ -316,6 +316,11 @@
       "title": "Owner Id",
       "type": "string"
     },
+    "plan_review_enabled": {
+      "default": false,
+      "title": "Plan Review Enabled",
+      "type": "boolean"
+    },
     "private_key_file": {
       "title": "Private Key File",
       "type": "string"

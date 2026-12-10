@@ -77,3 +77,5 @@ class SyntheticBillApiConfig(SyntheticGovernanceApiConfig):
     """Explicit local bill-text workflow; no account, model or real-tool enablement."""
 
     bill_profile: Literal["bill-text-v1"]
+    # Plan review (M4-C): off unless the site turns it on.
+    plan_review_enabled: bool = False
