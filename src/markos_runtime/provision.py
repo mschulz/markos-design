@@ -91,6 +91,7 @@ OWNER_SECRETS = {
     "spaces-secret-key",
     "mail-google-client-secret",
     "healthchecks-ping-key",
+    "anthropic-api-key",
 }
 TOPOLOGY = {
     "exchanges": [
@@ -662,6 +663,50 @@ async def copy_bill_originals(etc: Path, site: Site, write: bool) -> dict[str, i
             bucket.http.close()
 
 
+async def probe_claude_reader(etc: Path, site: Site, model: str, limit: int) -> None:
+    """Slice 1: read each bill that needs review with Claude and print check counts only.
+
+    Read-only. Stores nothing and prints no figure values or bill text.
+    """
+    import psycopg
+
+    from markos_runtime.knowledge import claude_reader
+    from markos_runtime.knowledge.pdf import parse
+
+    api_key = read_secret(etc, "anthropic-api-key")
+    bucket = bill_buckets(etc, site)[0]
+    async with await psycopg.AsyncConnection.connect(migrator_dsn(etc)) as conn:
+        await conn.execute("SET TRANSACTION READ ONLY")
+        rows = await (
+            await conn.execute(
+                "SELECT name, owner_id, domain, source_sha256 FROM markos_control.bill_records "
+                "WHERE report->>'extractor' <> 'bill-text-v1' "
+                "AND report->'notices' @? '$[*] ? (@ starts with \"Needs review\")' "
+                "ORDER BY name, source_sha256 LIMIT %s",
+                (limit,),
+            )
+        ).fetchall()
+    tokens_in = tokens_out = 0
+    for name, owner, domain, digest in rows:
+        pages = parse(await asyncio.to_thread(bucket.read, owner, domain, digest, ".pdf"))
+        supplier = claude_reader.supplier_of(pages)
+        reply = await asyncio.to_thread(claude_reader.ask_claude, api_key, supplier, pages, model)
+        tokens_in += reply["usage"]["input_tokens"]
+        tokens_out += reply["usage"]["output_tokens"]
+        checked = claude_reader.check(supplier, pages, reply["figures"])
+        given = {f["key"] for f in reply["figures"]}
+        absent = sorted(set(supplier.labels) - given)
+        failed = "; ".join(f"{k}: {r}" for k, r in sorted(checked.failed.items()))
+        print(
+            f"{name} | {digest[:8]} | {supplier.name} | "
+            f"checked {len(checked.values)}/{len(supplier.labels)} | "
+            f"totals {checked.totals} | not given: {','.join(absent) or '-'} | "
+            f"failed: {failed or '-'}"
+        )
+    bucket.http.close()
+    print(f"bills {len(rows)} | input tokens {tokens_in} | output tokens {tokens_out}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="provision", description="Owner-run production setup. Never prints a secret."
@@ -679,6 +724,9 @@ def main(argv: list[str] | None = None) -> int:
     steps.add_parser("reapply-tombstones", help="After a restore, replay deletions from Spaces")
     copy = steps.add_parser("copy-bill-originals", help="Fill the gaps between the bill buckets")
     copy.add_argument("--check", action="store_true", help="Only count what is missing")
+    probe = steps.add_parser("probe-claude-reader", help="Read review bills with Claude; counts")
+    probe.add_argument("--model", default="claude-sonnet-5-5")
+    probe.add_argument("--limit", type=int, default=50)
     args = parser.parse_args(argv)
     etc: Path = args.etc
     try:
@@ -712,6 +760,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.step == "reapply-tombstones":
             applied = asyncio.run(reapply_tombstones(etc, load_site(etc)))
             print(f"Reapplied {applied} tombstones.")
+        elif args.step == "probe-claude-reader":
+            asyncio.run(probe_claude_reader(etc, load_site(etc), args.model, args.limit))
         elif args.step == "copy-bill-originals":
             counts = asyncio.run(copy_bill_originals(etc, load_site(etc), not args.check))
             verb = "Missing" if args.check else "Copied"

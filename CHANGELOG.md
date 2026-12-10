@@ -1,5 +1,13 @@
 # Changelog
 
+## K2: Claude reader probe (slice 1)
+
+- `provision.sh probe-claude-reader` reads each bill that needs review with
+  Claude and checks every proposed figure against its cited line and the
+  supplier's totals. It stores nothing and prints only counts.
+- New owner secret `anthropic-api-key`. Owner decision recorded in
+  `docs/decisions.md`.
+
 ## K1: Amber reader v2
 
 - New reader `amber-pdf-v2` also reads the February to July 2026 Amber
