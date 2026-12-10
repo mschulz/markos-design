@@ -1,5 +1,14 @@
 # Changelog
 
+## K1: Amber reader v2
+
+- New reader `amber-pdf-v2` also reads the February to July 2026 Amber
+  layout: page 2 titled "Your Simple Bill", an "Amber Fee" line, and a
+  "Billing Period: N Days" line. New Amber imports use it.
+- Bills stored with `amber-pdf-v1` keep it, so they still match their
+  originals. To read one with v2, delete it and upload its PDF again.
+- Migration 0030 accepts `amber-pdf-v2` reports.
+
 ## Docs: M4 status
 
 - The roadmap and CLAUDE.md record M4 as done and deployed, M3 as next, and

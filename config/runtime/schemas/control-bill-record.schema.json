@@ -109,6 +109,7 @@
           "enum": [
             "bill-text-v1",
             "amber-pdf-v1",
+            "amber-pdf-v2",
             "origin-pdf-v1"
           ],
           "title": "Extractor",

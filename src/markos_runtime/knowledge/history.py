@@ -15,7 +15,11 @@ from markos_runtime.knowledge.bills import BillExtraction, BillFacts, BillKey
 from markos_runtime.knowledge.exports import KIND, READERS
 from markos_runtime.knowledge.report import reports
 
-SUPPLIERS = {"amber-pdf-v1": "Amber Electric", "origin-pdf-v1": "Origin Energy"}
+SUPPLIERS = {
+    "amber-pdf-v1": "Amber Electric",
+    "amber-pdf-v2": "Amber Electric",
+    "origin-pdf-v1": "Origin Energy",
+}
 # Shared figure -> the fact that holds it in every profile.
 FIGURES: dict[str, BillKey] = {
     "usage_kwh": "usage_kwh",

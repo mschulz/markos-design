@@ -233,6 +233,15 @@ Nothing is stored, and no rates are looked up or guessed.
 **Gate.** Plan review is off by default. Set `"plan_review": true` in the
 site configuration (`site.json`) to turn it on for the gateway.
 
+## Reader versions
+
+A bill is always read again with the reader named in its stored report, so a
+reader never changes once bills use it. A new layout gets a new version. Import
+uses the newest version that recognises the pages. `amber-pdf-v2` (migration
+0030) adds the February to July 2026 Amber layout. To move a stored bill to a
+newer reader, delete it and upload its original again. A deleted Gmail bill is
+never imported from Gmail again, so the upload is manual.
+
 ## Bill arithmetic rules
 
 These rules hold for every stored report and for the effective view after corrections. Each rule names the tests that enforce it. Acceptance examples are in `tests/test_acceptance.py`. The owner approves their expected answers, and changes need the owner's approval.

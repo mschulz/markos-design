@@ -22,6 +22,7 @@ CHECKS: dict[
     str, tuple[set[BillKey], set[BillKey], Callable[[dict[BillKey, Decimal]], list[str]]]
 ] = {
     "amber-pdf-v1": (amber.MONEY, amber.MONEY, amber.totals_problems),
+    "amber-pdf-v2": (amber.MONEY, amber.MONEY, amber.totals_problems),
     "origin-pdf-v1": (origin.MONEY, origin.MONEY - {"meter_charge"}, origin.totals_problems),
 }
 
